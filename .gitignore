@@ -1,0 +1,30 @@
+node_modules/
+.expo/
+dist/
+web-build/
+*.log
+.DS_Store
+*.pem
+.env*.local
+
+# Native
+ios/
+android/
+
+# Metro
+.metro-health-check*
+
+# Testing
+coverage/
+
+# Debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.orig.*
+
+# Expo
+expo-env.d.ts

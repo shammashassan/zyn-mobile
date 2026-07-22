@@ -1,0 +1,105 @@
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import { db } from '@/db/client';
+import * as schema from '@/db/schema';
+import { format } from 'date-fns';
+
+const BACKUP_VERSION = 1;
+
+// Every table in the schema, keyed by the name used in the exported JSON.
+// Order matters on import: parents (referenced by FK) must be inserted
+// before children (settings/categories before products, sales before
+// saleItems, etc.) so foreign key references resolve.
+const TABLE_ORDER = [
+  ['settings', schema.settings],
+  ['productCategories', schema.productCategories],
+  ['products', schema.products],
+  ['customers', schema.customers],
+  ['suppliers', schema.suppliers],
+  ['sales', schema.sales],
+  ['saleItems', schema.saleItems],
+  ['purchases', schema.purchases],
+  ['purchaseItems', schema.purchaseItems],
+  ['expenseCategories', schema.expenseCategories],
+  ['expenses', schema.expenses],
+  ['employees', schema.employees],
+  ['salaryPayments', schema.salaryPayments],
+  ['stockMovements', schema.stockMovements],
+  ['payments', schema.payments],
+] as const;
+
+export interface BackupFile {
+  version: number;
+  exportedAt: number;
+  businessName: string | null;
+  tables: Record<string, unknown[]>;
+}
+
+export async function exportBackup(): Promise<string> {
+  const tables: Record<string, unknown[]> = {};
+  for (const [name, table] of TABLE_ORDER) {
+    tables[name] = await db.select().from(table as never);
+  }
+
+  const businessRow = tables.settings.find(
+    (s): s is { key: string; value: string | null } => (s as { key: string }).key === 'business_name',
+  );
+
+  const backup: BackupFile = {
+    version: BACKUP_VERSION,
+    exportedAt: Date.now(),
+    businessName: businessRow?.value ?? null,
+    tables,
+  };
+
+  const filename = `zynmobile-backup-${format(new Date(), 'yyyy-MM-dd-HHmm')}.json`;
+  const uri = `${FileSystem.cacheDirectory}${filename}`;
+  await FileSystem.writeAsStringAsync(uri, JSON.stringify(backup, null, 2));
+  return uri;
+}
+
+export async function shareBackup(uri: string): Promise<void> {
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: 'Save ZynMobile Backup' });
+  }
+}
+
+export function validateBackup(data: unknown): data is BackupFile {
+  if (!data || typeof data !== 'object') return false;
+  const candidate = data as Partial<BackupFile>;
+  if (typeof candidate.version !== 'number') return false;
+  if (!candidate.tables || typeof candidate.tables !== 'object') return false;
+  const requiredTables = TABLE_ORDER.map(([name]) => name);
+  return requiredTables.every((name) => Array.isArray(candidate.tables![name]));
+}
+
+export async function readBackupFile(uri: string): Promise<BackupFile> {
+  const content = await FileSystem.readAsStringAsync(uri);
+  const parsed = JSON.parse(content);
+  if (!validateBackup(parsed)) {
+    throw new Error('This file is not a valid ZynMobile backup.');
+  }
+  return parsed;
+}
+
+/**
+ * Wipes every table and reloads it from the backup, inside one transaction
+ * (so a failure partway through can't leave the database half-restored).
+ */
+export async function restoreBackup(backup: BackupFile): Promise<void> {
+  await db.transaction(async (tx) => {
+    // Delete in reverse dependency order.
+    for (const [name, table] of [...TABLE_ORDER].reverse()) {
+      if (backup.tables[name]) {
+        await tx.delete(table as never);
+      }
+    }
+    // Insert in forward dependency order.
+    for (const [name, table] of TABLE_ORDER) {
+      const rows = backup.tables[name];
+      if (rows && rows.length > 0) {
+        await tx.insert(table as never).values(rows as never);
+      }
+    }
+  });
+}
