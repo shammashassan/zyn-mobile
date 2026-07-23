@@ -64,7 +64,7 @@ export default function SalesHistory() {
                     variant={item.status === 'completed' ? 'success' : item.status === 'credit' ? 'warning' : 'danger'}
                     className="mt-1"
                   >
-                    {item.status}
+                    <Text className="capitalize">{item.status}</Text>
                   </Badge>
                 </View>
               </View>

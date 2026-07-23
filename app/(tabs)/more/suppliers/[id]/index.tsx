@@ -102,7 +102,7 @@ export default function SupplierProfile() {
             <View className="items-end">
               <Text className="font-semibold">{formatMoney(p.total, symbol)}</Text>
               <Badge variant={p.status === 'received' ? 'success' : p.status === 'partial' ? 'warning' : 'danger'}>
-                {p.status}
+                <Text className="capitalize">{p.status}</Text>
               </Badge>
             </View>
           </Pressable>

@@ -68,7 +68,7 @@ export default function SaleDetail() {
         <View className="flex-row items-center justify-between mb-3">
           <Text className="text-neutral-500">{format(sale.createdAt, 'dd MMM yyyy, h:mm a')}</Text>
           <Badge variant={sale.status === 'completed' ? 'success' : sale.status === 'credit' ? 'warning' : 'danger'}>
-            {sale.status}
+            <Text className="capitalize">{sale.status}</Text>
           </Badge>
         </View>
         <Text className="font-semibold">{sale.customerName}</Text>

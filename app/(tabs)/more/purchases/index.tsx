@@ -61,7 +61,7 @@ export default function PurchasesIndex() {
                     variant={item.status === 'received' ? 'success' : item.status === 'partial' ? 'warning' : 'danger'}
                     className="mt-1"
                   >
-                    {item.status}
+                    <Text className="capitalize">{item.status}</Text>
                   </Badge>
                 </View>
               </View>

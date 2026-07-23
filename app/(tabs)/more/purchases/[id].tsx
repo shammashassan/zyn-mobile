@@ -45,7 +45,7 @@ export default function PurchaseDetail() {
         <View className="flex-row items-center justify-between mb-3">
           <Text className="text-neutral-500">{format(purchase.createdAt, 'dd MMM yyyy, h:mm a')}</Text>
           <Badge variant={purchase.status === 'received' ? 'success' : purchase.status === 'partial' ? 'warning' : 'danger'}>
-            {purchase.status}
+            <Text className="capitalize">{purchase.status}</Text>
           </Badge>
         </View>
         <Text className="font-semibold">{purchase.supplierName}</Text>

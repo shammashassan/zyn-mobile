@@ -127,7 +127,7 @@ export default function CustomerProfile() {
             <View className="items-end">
               <Text className="font-semibold">{formatMoney(s.total, symbol)}</Text>
               <Badge variant={s.status === 'completed' ? 'success' : s.status === 'credit' ? 'warning' : 'danger'}>
-                {s.status}
+                <Text className="capitalize">{s.status}</Text>
               </Badge>
             </View>
           </Pressable>
