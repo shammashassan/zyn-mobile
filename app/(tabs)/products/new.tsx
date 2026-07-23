@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { View, Pressable } from 'react-native';
 import { router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { X } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -8,6 +9,8 @@ import { ProductForm, productToFormValues, type ProductFormValues } from '@/comp
 import { useCreateProduct, useNextSku } from '@/hooks/useProducts';
 
 export default function NewProduct() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const createProduct = useCreateProduct();
   const { data: nextSku } = useNextSku();
 
@@ -26,15 +29,15 @@ export default function NewProduct() {
       imagePath: values.imagePath,
       isActive: true,
     });
-    router.back();
+    router.replace('/(tabs)/products');
   }
 
   return (
     <Screen>
       <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
-        <Text className="text-lg font-semibold">New Product</Text>
-        <Pressable onPress={() => router.back()} className="p-2">
-          <X size={20} color="#64748b" />
+        <Text className="text-lg font-semibold text-neutral-900 dark:text-neutral-50">New Product</Text>
+        <Pressable onPress={() => router.replace('/(tabs)/products')} className="p-2">
+          <X size={20} color={isDark ? '#94a3b8' : '#64748b'} />
         </Pressable>
       </View>
       <ProductForm

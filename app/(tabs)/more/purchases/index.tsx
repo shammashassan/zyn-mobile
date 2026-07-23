@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { View, FlatList, Pressable } from 'react-native';
 import { router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { Plus, ShoppingCart, ChevronLeft } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -12,6 +13,8 @@ import { formatMoney } from '@/lib/currency';
 import { format } from 'date-fns';
 
 export default function PurchasesIndex() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { data: purchases, isLoading } = usePurchases();
   const { data: settings } = useSettings();
   const symbol = settings?.currency_symbol ?? '₹';
@@ -21,9 +24,9 @@ export default function PurchasesIndex() {
       <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
         <View className="flex-row items-center">
           <Pressable onPress={() => router.back()} className="p-2 -ml-2">
-            <ChevronLeft size={22} color="#0f172a" />
+            <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
           </Pressable>
-          <Text className="text-lg font-semibold ml-1">Purchases</Text>
+          <Text className="text-lg font-semibold ml-1 text-neutral-900 dark:text-neutral-50">Purchases</Text>
         </View>
         <Pressable
           onPress={() => router.push('/more/purchases/new')}
@@ -41,7 +44,7 @@ export default function PurchasesIndex() {
           !isLoading ? (
             <View className="items-center py-16">
               <ShoppingCart size={32} color="#94a3b8" />
-              <Text className="text-neutral-500 mt-3">No purchases recorded yet</Text>
+              <Text className="text-neutral-500 dark:text-neutral-400 mt-3">No purchases recorded yet</Text>
             </View>
           ) : null
         }
@@ -50,18 +53,18 @@ export default function PurchasesIndex() {
             <Card>
               <View className="flex-row items-center justify-between">
                 <View className="flex-1">
-                  <Text className="font-semibold">{item.purchaseNumber}</Text>
-                  <Text className="text-neutral-500 text-xs mt-0.5">
+                  <Text className="font-semibold text-neutral-900 dark:text-neutral-50">{item.purchaseNumber}</Text>
+                  <Text className="text-neutral-500 dark:text-neutral-400 text-xs mt-0.5">
                     {item.supplierName} · {format(item.createdAt, 'dd MMM, h:mm a')}
                   </Text>
                 </View>
                 <View className="items-end">
-                  <Text className="font-bold text-base">{formatMoney(item.total, symbol)}</Text>
+                  <Text className="font-bold text-base text-neutral-900 dark:text-neutral-50">{formatMoney(item.total, symbol)}</Text>
                   <Badge
                     variant={item.status === 'received' ? 'success' : item.status === 'partial' ? 'warning' : 'danger'}
                     className="mt-1"
                   >
-                    <Text className="capitalize">{item.status}</Text>
+                    <Text className="capitalize text-xs font-semibold">{item.status}</Text>
                   </Badge>
                 </View>
               </View>

@@ -92,26 +92,63 @@ function AppLockGate() {
   return null;
 }
 
+import { ThemeProvider, DarkTheme, DefaultTheme } from '@react-navigation/native';
+import { useColorScheme } from 'nativewind';
+
+const customDarkTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: '#0b0f19',
+    card: '#131927',
+    border: '#1e293b',
+    text: '#f8fafc',
+  },
+};
+
+const customLightTheme = {
+  ...DefaultTheme,
+  colors: {
+    ...DefaultTheme.colors,
+    background: '#f8fafc',
+    card: '#ffffff',
+    border: '#e2e8f0',
+    text: '#0f172a',
+  },
+};
+
 export default function RootLayout() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+
   useEffect(() => {
     registerLowStockBackgroundTask();
   }, []);
 
+  const navTheme = isDark ? customDarkTheme : customLightTheme;
+
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: isDark ? '#0b0f19' : '#f8fafc' }}>
+      <SafeAreaProvider style={{ flex: 1, backgroundColor: isDark ? '#0b0f19' : '#f8fafc' }}>
         <MigrationGate>
           <QueryClientProvider client={queryClient}>
-            <StatusBar style="auto" />
-            <AppLockGate />
-            <ToastHost />
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="index" />
-              <Stack.Screen name="onboarding" />
-              <Stack.Screen name="lock" options={{ gestureEnabled: false, animation: 'fade' }} />
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="settings" options={{ headerShown: false, presentation: 'card' }} />
-            </Stack>
+            <ThemeProvider value={navTheme}>
+              <StatusBar style={isDark ? 'light' : 'dark'} />
+              <AppLockGate />
+              <ToastHost />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: isDark ? '#0b0f19' : '#f8fafc' },
+                }}
+              >
+                <Stack.Screen name="index" />
+                <Stack.Screen name="onboarding" />
+                <Stack.Screen name="lock" options={{ gestureEnabled: false, animation: 'fade' }} />
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="settings" options={{ headerShown: false, presentation: 'card' }} />
+              </Stack>
+            </ThemeProvider>
           </QueryClientProvider>
         </MigrationGate>
       </SafeAreaProvider>

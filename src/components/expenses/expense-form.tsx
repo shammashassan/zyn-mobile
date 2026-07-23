@@ -100,7 +100,7 @@ export function ExpenseForm({
           className="text-4xl font-bold h-20 text-center mb-6 border-0 bg-transparent"
         />
 
-        <Text className="text-sm font-medium mb-2 text-neutral-700">Category</Text>
+        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Category</Text>
         <View className="flex-row flex-wrap gap-2 mb-5">
           {(categories ?? []).map((c) => {
             const Icon = getCategoryIcon(c.icon);
@@ -111,17 +111,19 @@ export function ExpenseForm({
                 onPress={() => set('categoryId', c.id)}
                 className={cn(
                   'flex-row items-center gap-1.5 rounded-full border px-3 py-2',
-                  selected ? 'border-primary bg-primary-light' : 'border-border dark:border-border-dark',
+                  selected
+                    ? 'border-primary bg-primary-light dark:bg-primary-dark/20'
+                    : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark',
                 )}
               >
                 <Icon size={14} color={selected ? '#2563eb' : '#64748b'} />
-                <Text className={cn('text-sm', selected && 'text-primary font-semibold')}>{c.name}</Text>
+                <Text className={cn('text-sm', selected ? 'text-primary dark:text-blue-400 font-semibold' : 'text-neutral-700 dark:text-neutral-300')}>{c.name}</Text>
               </Pressable>
             );
           })}
         </View>
 
-        <Text className="text-sm font-medium mb-2 text-neutral-700">Description</Text>
+        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Description</Text>
         <Input
           value={values.description}
           onChangeText={(v) => set('description', v)}
@@ -129,7 +131,7 @@ export function ExpenseForm({
           className="mb-5"
         />
 
-        <Text className="text-sm font-medium mb-2 text-neutral-700">Payment</Text>
+        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Payment</Text>
         <View className="flex-row gap-2 mb-5">
           {PAYMENT_METHODS.map((m) => (
             <Pressable
@@ -137,32 +139,34 @@ export function ExpenseForm({
               onPress={() => set('paymentMethod', m)}
               className={cn(
                 'flex-1 items-center rounded-btn border py-2.5 capitalize',
-                values.paymentMethod === m ? 'border-primary bg-primary-light' : 'border-border',
+                values.paymentMethod === m
+                  ? 'border-primary bg-primary-light dark:bg-primary-dark/20'
+                  : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark',
               )}
             >
-              <Text className={values.paymentMethod === m ? 'text-primary font-semibold text-xs' : 'text-xs'}>
+              <Text className={values.paymentMethod === m ? 'text-primary dark:text-blue-400 font-semibold text-xs' : 'text-neutral-700 dark:text-neutral-300 text-xs'}>
                 {m}
               </Text>
             </Pressable>
           ))}
         </View>
 
-        <Text className="text-sm font-medium mb-2 text-neutral-700">Supplier (optional)</Text>
+        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Supplier (optional)</Text>
         {values.supplierId ? (
-          <View className="flex-row items-center justify-between rounded-input border border-border dark:border-border-dark px-3 py-3 mb-5">
+          <View className="flex-row items-center justify-between rounded-input border border-border dark:border-border-dark bg-white dark:bg-surface-dark px-3 py-3 mb-5">
             <Text>{suppliers?.find((s) => s.id === values.supplierId)?.name ?? 'Selected'}</Text>
             <Pressable onPress={() => set('supplierId', null)}>
-              <Text className="text-primary text-sm">Clear</Text>
+              <Text className="text-primary dark:text-blue-400 text-sm">Clear</Text>
             </Pressable>
           </View>
         ) : (
           <>
             <Pressable
               onPress={() => setShowSupplierSearch((s) => !s)}
-              className="flex-row items-center gap-2 rounded-input border border-border dark:border-border-dark px-3 py-3 mb-2"
+              className="flex-row items-center gap-2 rounded-input border border-border dark:border-border-dark bg-white dark:bg-surface-dark px-3 py-3 mb-2"
             >
               <Search size={14} color="#64748b" />
-              <Text className="text-neutral-500">Tap to search suppliers</Text>
+              <Text className="text-neutral-500 dark:text-neutral-400">Tap to search suppliers</Text>
             </Pressable>
             {showSupplierSearch && (
               <View className="mb-5">
@@ -184,7 +188,7 @@ export function ExpenseForm({
           </>
         )}
 
-        <Text className="text-sm font-medium mb-2 text-neutral-700">Receipt Photo (optional)</Text>
+        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Receipt Photo (optional)</Text>
         <Pressable
           onPress={captureReceipt}
           className="h-24 w-24 items-center justify-center rounded-card bg-neutral-100 dark:bg-neutral-700 mb-6"

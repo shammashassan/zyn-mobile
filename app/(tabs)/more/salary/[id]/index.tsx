@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { View, Pressable } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { ChevronLeft, Wallet } from 'lucide-react-native';
 import { ScrollScreen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -12,6 +13,8 @@ import { formatMoney } from '@/lib/currency';
 import { format } from 'date-fns';
 
 export default function EmployeeProfile() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: employee } = useEmployee(id);
   const { data: history } = useEmployeeSalaryHistory(id);
@@ -30,7 +33,7 @@ export default function EmployeeProfile() {
     <ScrollScreen>
       <View className="flex-row items-center pt-2 pb-4">
         <Pressable onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={22} color="#0f172a" />
+          <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
         </Pressable>
       </View>
 

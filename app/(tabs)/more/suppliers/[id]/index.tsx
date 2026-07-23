@@ -2,7 +2,8 @@ import * as React from 'react';
 import { useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
-import { ChevronLeft, ShoppingCart, Wallet } from 'lucide-react-native';
+import { useColorScheme } from 'nativewind';
+import { ChevronLeft, ShoppingCart, Wallet, FileText } from 'lucide-react-native';
 import { ScrollScreen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
 import { Card } from '@/components/ui/card';
@@ -21,6 +22,8 @@ import { formatMoney } from '@/lib/currency';
 import { format } from 'date-fns';
 
 export default function SupplierProfile() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: supplier } = useSupplier(id);
   const { data: purchases } = useSupplierPurchases(id);
@@ -33,7 +36,7 @@ export default function SupplierProfile() {
   if (!supplier) {
     return (
       <ScrollScreen>
-        <Text className="text-neutral-500 text-center mt-10">Loading…</Text>
+        <Text className="text-neutral-500 dark:text-neutral-400 text-center mt-10">Loading…</Text>
       </ScrollScreen>
     );
   }
@@ -42,18 +45,18 @@ export default function SupplierProfile() {
     <ScrollScreen>
       <View className="flex-row items-center pt-2 pb-4">
         <Pressable onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={22} color="#0f172a" />
+          <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
         </Pressable>
       </View>
 
       <View className="mb-4">
         <Text className="text-xl font-bold">{supplier.name}</Text>
-        {supplier.contactPerson && <Text className="text-neutral-500">{supplier.contactPerson}</Text>}
-        {supplier.phone && <Text className="text-neutral-500">{supplier.phone}</Text>}
+        {supplier.contactPerson && <Text className="text-neutral-500 dark:text-neutral-400">{supplier.contactPerson}</Text>}
+        {supplier.phone && <Text className="text-neutral-500 dark:text-neutral-400">{supplier.phone}</Text>}
       </View>
 
       <Card className="mb-4 items-center">
-        <Text className="text-neutral-500 text-sm mb-1">Balance (what we owe)</Text>
+        <Text className="text-neutral-500 dark:text-neutral-400 text-sm mb-1">Balance (what we owe)</Text>
         <SupplierBalanceBadge balance={supplier.balance} symbol={symbol} />
       </Card>
 
@@ -69,7 +72,7 @@ export default function SupplierProfile() {
         </Button>
         <Button variant="outline" className="flex-1" onPress={() => setShowPayment(true)}>
           <View className="flex-row items-center gap-2">
-            <Wallet size={16} color="#0f172a" />
+            <Wallet size={16} color={isDark ? '#f8fafc' : '#0f172a'} />
             <Text>Record Payment</Text>
           </View>
         </Button>
@@ -77,14 +80,17 @@ export default function SupplierProfile() {
 
       <Pressable onPress={() => router.push(`/more/suppliers/${supplier.id}/statement`)} className="mb-6">
         <Card className="flex-row items-center justify-between">
-          <Text className="font-medium">📄 Supplier Statement</Text>
-          <Text className="text-primary text-sm">View →</Text>
+          <View className="flex-row items-center gap-3">
+            <FileText size={18} color={isDark ? '#60a5fa' : '#2563eb'} />
+            <Text className="font-medium">Supplier Statement</Text>
+          </View>
+          <Text className="text-primary dark:text-blue-400 text-sm font-semibold">View →</Text>
         </Card>
       </Pressable>
 
       <Text className="text-lg font-semibold mb-3">Purchase History</Text>
       <Card className="mb-6">
-        {(purchases?.length ?? 0) === 0 && <Text className="text-neutral-500">No purchases yet</Text>}
+        {(purchases?.length ?? 0) === 0 && <Text className="text-neutral-500 dark:text-neutral-400">No purchases yet</Text>}
         {purchases?.map((p, idx) => (
           <Pressable
             key={p.id}

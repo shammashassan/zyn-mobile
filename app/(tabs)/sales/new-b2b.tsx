@@ -1,7 +1,8 @@
 import * as React from 'react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { View, Pressable, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { X, ChevronLeft, CheckCircle2, Search } from 'lucide-react-native';
 import { Screen, ScrollScreen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -23,6 +24,8 @@ type Step = 'cart' | 'checkout' | 'complete';
 type PaymentMethod = 'cash' | 'card' | 'transfer' | 'credit';
 
 export default function NewB2BSale() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { customerId: presetCustomerId } = useLocalSearchParams<{ customerId?: string }>();
   const [step, setStep] = useState<Step>('cart');
   const [customerSearch, setCustomerSearch] = useState('');
@@ -40,6 +43,23 @@ export default function NewB2BSale() {
   const { data: completedSale } = useSale(completedSaleId ?? undefined);
   const printReceipt = usePrintSaleReceipt();
   const sharePdf = useShareSalePDF();
+
+  const startNewB2BSale = useCallback(() => {
+    setAmountReceived('');
+    setPaymentMethod('cash');
+    setCompletedSaleId(null);
+    setCustomerSearch('');
+    clear();
+    setStep('cart');
+  }, [clear]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (step === 'complete') {
+        startNewB2BSale();
+      }
+    }, [step, startNewB2BSale])
+  );
 
   useEffect(() => {
     if (presetCustomer && !customerId) {
@@ -74,17 +94,22 @@ export default function NewB2BSale() {
     setShowPrintSheet(true);
   }
 
+  function handleDone() {
+    startNewB2BSale();
+    router.replace('/(tabs)/sales');
+  }
+
   if (step === 'complete') {
     return (
       <Screen>
         <View className="flex-1 items-center justify-center px-6">
           <CheckCircle2 size={64} color="#16a34a" />
           <Text className="text-2xl font-bold mt-4">Invoice Saved</Text>
-          <Text className="text-neutral-500 mt-1">{completedSale?.saleNumber}</Text>
+          <Text className="text-neutral-500 dark:text-neutral-400 mt-1">{completedSale?.saleNumber}</Text>
           <Text className="text-3xl font-bold mt-4">{formatMoney(completedSale?.total ?? 0, symbol)}</Text>
 
           <View className="flex-row gap-3 mt-10 w-full">
-            <Button variant="outline" className="flex-1" onPress={() => router.replace('/(tabs)')}>
+            <Button variant="outline" className="flex-1" onPress={handleDone}>
               <Text>Done</Text>
             </Button>
             <Button className="flex-1" onPress={() => setShowPrintSheet(true)}>
@@ -119,7 +144,7 @@ export default function NewB2BSale() {
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
           <View className="flex-row items-center px-4 pt-2 pb-2">
             <Pressable onPress={() => setStep('cart')} className="p-2 -ml-2">
-              <ChevronLeft size={22} color="#0f172a" />
+              <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
             </Pressable>
             <Text className="text-lg font-semibold ml-1">Checkout</Text>
           </View>
@@ -167,7 +192,7 @@ export default function NewB2BSale() {
               </View>
             ) : (
               <>
-                <Text className="text-sm font-medium mb-2 text-neutral-700">Amount Received</Text>
+                <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Amount Received</Text>
                 <Input
                   placeholder={`${symbol} 0`}
                   value={amountReceived}
@@ -176,7 +201,7 @@ export default function NewB2BSale() {
                   className="text-xl h-14 mb-3"
                 />
                 <View className="flex-row justify-between">
-                  <Text className="text-neutral-500">Change</Text>
+                  <Text className="text-neutral-500 dark:text-neutral-400">Change</Text>
                   <Text className="font-semibold">{formatMoney(change, symbol)}</Text>
                 </View>
               </>
@@ -189,7 +214,7 @@ export default function NewB2BSale() {
               loading={createSale.isPending}
               disabled={paymentMethod !== 'credit' && received < total}
             >
-              <Text>Save Invoice ✓</Text>
+              <Text>Save Invoice</Text>
             </Button>
           </View>
         </KeyboardAvoidingView>
@@ -204,11 +229,11 @@ export default function NewB2BSale() {
         <Pressable
           onPress={() => {
             clear();
-            router.back();
+            router.replace('/(tabs)/sales');
           }}
           className="p-2"
         >
-          <X size={20} color="#64748b" />
+          <X size={20} color={isDark ? '#94a3b8' : '#64748b'} />
         </Pressable>
       </View>
 

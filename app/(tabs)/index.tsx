@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useState, useCallback, useEffect } from 'react';
 import { View, ScrollView, RefreshControl, Pressable } from 'react-native';
 import { router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { useQueryClient } from '@tanstack/react-query';
 import { ShoppingBag, Receipt, Package, AlertTriangle, Bell } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
@@ -18,6 +19,8 @@ import { formatDistanceToNow } from 'date-fns';
 import { checkLowStockAndNotify } from '@/lib/notifications';
 
 export default function DashboardScreen() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { data: settings } = useSettings();
   const symbol = settings?.currency_symbol ?? '₹';
 
@@ -54,14 +57,14 @@ export default function DashboardScreen() {
       >
         <View className="flex-row items-center justify-between pt-2 pb-4">
           <View>
-            <Text className="text-2xl font-bold">{settings?.business_name || 'ZynMobile'}</Text>
-            <Text className="text-neutral-500 text-sm">{today}</Text>
+            <Text className="text-2xl font-bold text-neutral-900 dark:text-neutral-50">{settings?.business_name || 'ZynMobile'}</Text>
+            <Text className="text-neutral-500 dark:text-neutral-400 text-sm">{today}</Text>
           </View>
           <Pressable
             onPress={() => router.push('/settings')}
-            className="h-10 w-10 items-center justify-center rounded-full bg-neutral-100 dark:bg-neutral-700"
+            className="h-10 w-10 items-center justify-center rounded-full bg-neutral-100 dark:bg-neutral-800"
           >
-            <Bell size={18} color="#64748b" />
+            <Bell size={18} color={isDark ? '#94a3b8' : '#64748b'} />
             {(lowStock.data?.length ?? 0) > 0 && (
               <View className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-danger" />
             )}
@@ -80,11 +83,14 @@ export default function DashboardScreen() {
                 label="Today's Sales"
                 value={formatMoney(kpis.data?.todaySales ?? 0, symbol)}
                 sublabel={`${kpis.data?.todaySalesCount ?? 0} transactions`}
+                icon="sales"
               />
               <KpiCard
                 label="Today's Expenses"
                 value={formatMoney(kpis.data?.todayExpenses ?? 0, symbol)}
                 sublabel={`${kpis.data?.todayExpensesCount ?? 0} entries`}
+                tone="danger"
+                icon="expenses"
               />
             </View>
             <View className="flex-row gap-3 mb-4">
@@ -93,12 +99,14 @@ export default function DashboardScreen() {
                 value={formatMoney(kpis.data?.grossProfit ?? 0, symbol)}
                 sublabel={`${(kpis.data?.grossMarginPct ?? 0).toFixed(0)}% margin`}
                 tone="success"
+                icon="profit"
               />
               <KpiCard
                 label="Low Stock"
                 value={String(kpis.data?.lowStockCount ?? 0)}
                 sublabel="Tap to view"
                 tone={kpis.data?.lowStockCount ? 'warning' : 'default'}
+                icon="alert"
               />
             </View>
           </>
@@ -106,30 +114,30 @@ export default function DashboardScreen() {
 
         {trend.data && <SalesTrendChart data={trend.data} currencySymbol={symbol} />}
 
-        <Text className="text-lg font-semibold mt-6 mb-3">Quick Actions</Text>
+        <Text className="text-lg font-semibold text-neutral-900 dark:text-neutral-50 mt-6 mb-3">Quick Actions</Text>
         <View className="flex-row gap-3 mb-6">
           <QuickAction
-            icon={<ShoppingBag size={20} color="#2563eb" />}
+            icon={<ShoppingBag size={20} color={isDark ? '#60a5fa' : '#2563eb'} />}
             label="New Sale"
             onPress={() => router.push('/(tabs)/sales/new-walkin')}
           />
           <QuickAction
-            icon={<Receipt size={20} color="#2563eb" />}
+            icon={<Receipt size={20} color={isDark ? '#60a5fa' : '#2563eb'} />}
             label="Expense"
             onPress={() => router.push('/more/expenses/new')}
           />
           <QuickAction
-            icon={<Package size={20} color="#2563eb" />}
+            icon={<Package size={20} color={isDark ? '#60a5fa' : '#2563eb'} />}
             label="Product"
             onPress={() => router.push('/(tabs)/products/new')}
           />
         </View>
 
-        <Text className="text-lg font-semibold mb-3">Recent Activity</Text>
+        <Text className="text-lg font-semibold text-neutral-900 dark:text-neutral-50 mb-3">Recent Activity</Text>
         <Card className="mb-6 p-4 md:p-5 gap-0 py-2">
-          {activity.isLoading && <Text className="text-neutral-500 py-2">Loading…</Text>}
+          {activity.isLoading && <Text className="text-neutral-500 dark:text-neutral-400 py-2">Loading…</Text>}
           {activity.data?.length === 0 && (
-            <Text className="text-neutral-500 text-center py-4">No activity yet — record your first sale!</Text>
+            <Text className="text-neutral-500 dark:text-neutral-400 text-center py-4">No activity yet — record your first sale!</Text>
           )}
           {activity.data?.map((item, idx) => (
             <View
@@ -141,14 +149,14 @@ export default function DashboardScreen() {
               }
             >
               <View className="flex-1 pr-2">
-                <Text className="font-medium" numberOfLines={1}>
+                <Text className="font-medium text-neutral-900 dark:text-neutral-50" numberOfLines={1}>
                   {item.label}
                 </Text>
-                <Text className="text-xs text-neutral-500 mt-0.5">
+                <Text className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                   {formatDistanceToNow(item.timestamp, { addSuffix: true })}
                 </Text>
               </View>
-              <Text className={item.kind === 'expense' ? 'text-danger font-semibold' : 'font-semibold'}>
+              <Text className={item.kind === 'expense' ? 'text-danger font-semibold' : 'text-neutral-900 dark:text-neutral-50 font-semibold'}>
                 {item.kind === 'expense' ? '-' : ''}
                 {formatMoney(item.amount, symbol)}
               </Text>
@@ -158,7 +166,7 @@ export default function DashboardScreen() {
 
         {(lowStock.data?.length ?? 0) > 0 && (
           <>
-            <Text className="text-lg font-semibold mb-3">Low Stock Alerts</Text>
+            <Text className="text-lg font-semibold text-neutral-900 dark:text-neutral-50 mb-3">Low Stock Alerts</Text>
             <Card className="mb-6 p-4 md:p-5 gap-0 py-2">
               {lowStock.data?.map((p, idx) => (
                 <Pressable
@@ -172,7 +180,7 @@ export default function DashboardScreen() {
                 >
                   <View className="flex-row items-center gap-2 flex-1 pr-2">
                     <AlertTriangle size={16} color="#d97706" />
-                    <Text numberOfLines={1}>{p.name}</Text>
+                    <Text className="text-neutral-900 dark:text-neutral-50" numberOfLines={1}>{p.name}</Text>
                   </View>
                   <Text className="text-warning font-semibold">
                     {p.stockQuantity} {p.unit} left
@@ -197,9 +205,14 @@ function QuickAction({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} className="flex-1 items-center rounded-card bg-primary-light dark:bg-neutral-800 border border-primary/10 dark:border-border-dark py-4">
-      {icon}
-      <Text className="text-primary dark:text-blue-400 text-xs font-semibold mt-1.5">{label}</Text>
+    <Pressable
+      onPress={onPress}
+      className="flex-1 items-center rounded-card bg-white dark:bg-surface-dark border border-border dark:border-border-dark py-4 active:scale-95 transition-all shadow-sm shadow-black/5"
+    >
+      <View className="h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 mb-1.5">
+        {icon}
+      </View>
+      <Text className="text-neutral-900 dark:text-neutral-50 text-xs font-semibold">{label}</Text>
     </Pressable>
   );
 }

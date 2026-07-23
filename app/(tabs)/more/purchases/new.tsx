@@ -163,7 +163,7 @@ export default function NewPurchase() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
         <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
           <Text className="text-lg font-semibold">New Purchase</Text>
-          <Pressable onPress={() => router.back()} className="p-2">
+          <Pressable onPress={() => router.replace('/more/purchases')} className="p-2">
             <X size={20} color="#64748b" />
           </Pressable>
         </View>

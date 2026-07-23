@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { View, Pressable } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { ChevronLeft, FileText } from 'lucide-react-native';
 import { ScrollScreen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -14,6 +15,8 @@ import { format } from 'date-fns';
 import * as pdfService from '@/services/pdf.service';
 
 export default function SupplierStatement() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { id } = useLocalSearchParams<{ id: string }>();
   const { period, setPeriod, from, to } = usePeriodPicker('month');
   const { data: statement, isLoading } = useSupplierStatement(id, from, to);
@@ -26,7 +29,7 @@ export default function SupplierStatement() {
     setGenerating(true);
     try {
       const uri = await pdfService.generateSupplierStatementPDF(statement);
-      await pdfService.sharePDF(uri, `Statement — ${statement.partyName}`);
+      await pdfService.sharePDF(uri, `Supplier Statement — ${statement.partyName}`);
     } finally {
       setGenerating(false);
     }
@@ -36,7 +39,7 @@ export default function SupplierStatement() {
     <ScrollScreen>
       <View className="flex-row items-center pt-2 pb-4">
         <Pressable onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={22} color="#0f172a" />
+          <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
         </Pressable>
         <Text className="text-lg font-semibold ml-1">Supplier Statement</Text>
       </View>
@@ -95,7 +98,7 @@ export default function SupplierStatement() {
 
           <Button variant="outline" className="mb-8" onPress={exportPdf} loading={generating}>
             <View className="flex-row items-center gap-2">
-              <FileText size={16} color="#0f172a" />
+              <FileText size={16} color={isDark ? '#f8fafc' : '#0f172a'} />
               <Text>Generate PDF</Text>
             </View>
           </Button>

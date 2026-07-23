@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import { View, FlatList, Pressable } from 'react-native';
 import { router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { Search, Plus, Factory, ChevronLeft } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -12,6 +13,8 @@ import { useSuppliers } from '@/hooks/useSuppliers';
 import { useSettings } from '@/hooks/useSettings';
 
 export default function SuppliersIndex() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const [search, setSearch] = useState('');
   const { data: suppliers, isLoading } = useSuppliers({ search });
   const { data: settings } = useSettings();
@@ -22,9 +25,9 @@ export default function SuppliersIndex() {
       <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
         <View className="flex-row items-center">
           <Pressable onPress={() => router.back()} className="p-2 -ml-2">
-            <ChevronLeft size={22} color="#0f172a" />
+            <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
           </Pressable>
-          <Text className="text-lg font-semibold ml-1">Suppliers</Text>
+          <Text className="text-lg font-semibold ml-1 text-neutral-900 dark:text-neutral-50">Suppliers</Text>
         </View>
         <Pressable
           onPress={() => router.push('/more/suppliers/new')}
@@ -36,7 +39,7 @@ export default function SuppliersIndex() {
 
       <View className="px-4 mb-3">
         <View className="flex-row items-center rounded-input border border-border dark:border-border-dark bg-white dark:bg-surface-dark px-3">
-          <Search size={16} color="#64748b" />
+          <Search size={16} color={isDark ? '#94a3b8' : '#64748b'} />
           <Input
             placeholder="Search name, phone"
             value={search}
@@ -54,7 +57,7 @@ export default function SuppliersIndex() {
           !isLoading ? (
             <View className="items-center py-16">
               <Factory size={32} color="#94a3b8" />
-              <Text className="text-neutral-500 mt-3">No suppliers yet</Text>
+              <Text className="text-neutral-500 dark:text-neutral-400 mt-3">No suppliers yet</Text>
             </View>
           ) : null
         }
@@ -62,8 +65,8 @@ export default function SuppliersIndex() {
           <Pressable onPress={() => router.push(`/more/suppliers/${item.id}`)} className="mb-3">
             <Card className="flex-row items-center justify-between">
               <View className="flex-1">
-                <Text className="font-semibold">{item.name}</Text>
-                {item.phone && <Text className="text-neutral-500 text-xs">{item.phone}</Text>}
+                <Text className="font-semibold text-neutral-900 dark:text-neutral-50">{item.name}</Text>
+                {item.phone && <Text className="text-neutral-500 dark:text-neutral-400 text-xs">{item.phone}</Text>}
               </View>
               <SupplierBalanceBadge balance={item.balance} symbol={symbol} />
             </Card>

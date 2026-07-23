@@ -1,27 +1,20 @@
 import { cn } from '@/lib/utils';
 import { Platform, TextInput } from 'react-native';
+import { useColorScheme } from 'nativewind';
 
-function Input({ className, style, ...props }: React.ComponentProps<typeof TextInput> & React.RefAttributes<TextInput>) {
+function Input({ className, style, placeholderTextColor, ...props }: React.ComponentProps<typeof TextInput> & React.RefAttributes<TextInput>) {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+
   return (
     <TextInput
       style={props.multiline ? [{ textAlignVertical: 'top' }, style] : style}
+      placeholderTextColor={placeholderTextColor ?? (isDark ? '#94a3b8' : '#94a3b8')}
       className={cn(
-        'dark:bg-input/30 border-input bg-background text-foreground flex w-full min-w-0 flex-row items-center rounded-md border px-3 text-base leading-5 shadow-sm shadow-black/5',
-        !props.multiline && 'h-10 py-1 sm:h-9',
+        'rounded-input border px-3 text-base leading-5 border-border dark:border-border-dark bg-white dark:bg-surface-dark text-neutral-900 dark:text-neutral-50 flex w-full min-w-0 flex-row items-center shadow-sm shadow-black/5',
+        !props.multiline && 'h-11 py-1',
         props.multiline && 'py-2.5',
-        props.editable === false &&
-        cn(
-          'opacity-50',
-          Platform.select({ web: 'disabled:pointer-events-none disabled:cursor-not-allowed' })
-        ),
-        Platform.select({
-          web: cn(
-            'placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground outline-none transition-[color,box-shadow] md:text-sm',
-            'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]',
-            'aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive'
-          ),
-          native: 'placeholder:text-muted-foreground/50',
-        }),
+        props.editable === false && 'opacity-50',
         className
       )}
       {...props}

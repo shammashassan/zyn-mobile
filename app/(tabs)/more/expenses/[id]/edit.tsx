@@ -1,9 +1,11 @@
 import * as React from 'react';
-import { View, Pressable, Alert } from 'react-native';
+import { useState } from 'react';
+import { View, Pressable } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { X, Trash2 } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
+import { AlertModal } from '@/components/shared/alert-modal';
 import { ExpenseForm, expenseToFormValues, type ExpenseFormValues } from '@/components/expenses/expense-form';
 import { useExpense, useUpdateExpense, useDeleteExpense } from '@/hooks/useExpenses';
 
@@ -12,11 +14,12 @@ export default function EditExpense() {
   const { data: expense } = useExpense(id);
   const updateExpense = useUpdateExpense();
   const deleteExpense = useDeleteExpense();
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   if (!expense) {
     return (
       <Screen>
-        <Text className="text-neutral-500 text-center mt-10">Loading…</Text>
+        <Text className="text-neutral-500 dark:text-neutral-400 text-center mt-10">Loading…</Text>
       </Screen>
     );
   }
@@ -38,18 +41,10 @@ export default function EditExpense() {
     router.back();
   }
 
-  function confirmDelete() {
-    Alert.alert('Delete expense?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteExpense.mutateAsync(expense!.id);
-          router.back();
-        },
-      },
-    ]);
+  async function handleDelete() {
+    await deleteExpense.mutateAsync(expense!.id);
+    setShowDeleteModal(false);
+    router.back();
   }
 
   return (
@@ -57,7 +52,7 @@ export default function EditExpense() {
       <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
         <Text className="text-lg font-semibold">Edit Expense</Text>
         <View className="flex-row gap-3">
-          <Pressable onPress={confirmDelete} className="p-2">
+          <Pressable onPress={() => setShowDeleteModal(true)} className="p-2">
             <Trash2 size={20} color="#dc2626" />
           </Pressable>
           <Pressable onPress={() => router.back()} className="p-2">
@@ -70,6 +65,16 @@ export default function EditExpense() {
         onSubmit={handleSubmit}
         submitting={updateExpense.isPending}
         submitLabel="Save Changes"
+      />
+      <AlertModal
+        visible={showDeleteModal}
+        title="Delete expense?"
+        message="This cannot be undone."
+        type="danger"
+        confirmText="Delete"
+        cancelText="Cancel"
+        onConfirm={handleDelete}
+        onCancel={() => setShowDeleteModal(false)}
       />
     </Screen>
   );

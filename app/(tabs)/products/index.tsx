@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useState, useCallback } from 'react';
 import { View, FlatList, Pressable, RefreshControl } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Search, Plus, PackageSearch } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
@@ -33,6 +33,13 @@ export default function ProductsIndex() {
   const symbol = settings?.currency_symbol ?? '₹';
 
   const queryClient = useQueryClient();
+
+  useFocusEffect(
+    useCallback(() => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+    }, [queryClient])
+  );
+
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -43,7 +50,7 @@ export default function ProductsIndex() {
   return (
     <Screen>
       <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
-        <Text className="text-2xl font-bold">Products</Text>
+        <Text className="text-2xl font-bold text-neutral-900 dark:text-neutral-50">Products</Text>
         <Pressable
           onPress={() => router.push('/(tabs)/products/new')}
           className="h-10 w-10 items-center justify-center rounded-full bg-primary"

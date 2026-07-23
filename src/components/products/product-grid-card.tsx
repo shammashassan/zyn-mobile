@@ -28,14 +28,14 @@ export function ProductGridCard({
         )}
       </View>
       <View className="p-3">
-        <Text className="font-medium" numberOfLines={1}>
+        <Text className="font-medium text-neutral-900 dark:text-neutral-50" numberOfLines={1}>
           {product.name}
         </Text>
-        <Text className="text-primary font-semibold mt-1">
+        <Text className="text-primary dark:text-blue-400 font-semibold mt-1">
           {formatMoney(product.sellingPrice, currencySymbol)}
         </Text>
         <View className="flex-row items-center justify-between mt-2">
-          <Text className="text-xs text-neutral-500">
+          <Text className="text-xs text-neutral-500 dark:text-neutral-400">
             {product.stockQuantity} {product.unit}
           </Text>
           <StockBadge product={product} />

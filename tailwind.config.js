@@ -9,6 +9,26 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        foreground: {
+          DEFAULT: '#0f172a',
+          dark: '#f8fafc',
+        },
+        muted: {
+          DEFAULT: '#f1f5f9',
+          dark: '#1e293b',
+          foreground: '#64748b',
+          'foreground-dark': '#94a3b8',
+        },
+        card: {
+          DEFAULT: '#ffffff',
+          dark: '#1e293b',
+          foreground: '#0f172a',
+          'foreground-dark': '#f8fafc',
+        },
+        input: {
+          DEFAULT: '#ffffff',
+          dark: '#1e293b',
+        },
         primary: {
           DEFAULT: '#2563eb',
           light: '#eff6ff',
@@ -29,21 +49,21 @@ module.exports = {
         },
         surface: {
           DEFAULT: '#ffffff',
-          dark: '#1e293b',
+          dark: '#131927',
         },
         background: {
           DEFAULT: '#f8fafc',
-          dark: '#0f172a',
+          dark: '#0b0f19',
         },
         border: {
           DEFAULT: '#e2e8f0',
-          dark: '#334155',
+          dark: '#1e293b',
         },
       },
       borderRadius: {
-        card: '16px',
-        btn: '12px',
-        input: '8px',
+        card: '20px',
+        btn: '14px',
+        input: '12px',
       },
     },
   },

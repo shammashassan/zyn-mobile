@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { ChevronLeft, Printer } from 'lucide-react-native';
 import { ScrollScreen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -16,6 +17,8 @@ import { formatMoney } from '@/lib/currency';
 import { format } from 'date-fns';
 
 export default function PurchaseDetail() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: purchase, isLoading } = usePurchase(id);
   const { data: settings } = useSettings();
@@ -27,7 +30,7 @@ export default function PurchaseDetail() {
   if (isLoading || !purchase) {
     return (
       <ScrollScreen>
-        <Text className="text-neutral-500 text-center mt-10">Loading…</Text>
+        <Text className="text-neutral-500 dark:text-neutral-400 text-center mt-10">Loading…</Text>
       </ScrollScreen>
     );
   }
@@ -36,20 +39,20 @@ export default function PurchaseDetail() {
     <ScrollScreen>
       <View className="flex-row items-center pt-2 pb-4">
         <Pressable onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={22} color="#0f172a" />
+          <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
         </Pressable>
-        <Text className="text-lg font-semibold ml-1">{purchase.purchaseNumber}</Text>
+        <Text className="text-lg font-semibold ml-1 text-neutral-900 dark:text-neutral-50">{purchase.purchaseNumber}</Text>
       </View>
 
       <Card className="mb-4">
         <View className="flex-row items-center justify-between mb-3">
-          <Text className="text-neutral-500">{format(purchase.createdAt, 'dd MMM yyyy, h:mm a')}</Text>
+          <Text className="text-neutral-500 dark:text-neutral-400">{format(purchase.createdAt, 'dd MMM yyyy, h:mm a')}</Text>
           <Badge variant={purchase.status === 'received' ? 'success' : purchase.status === 'partial' ? 'warning' : 'danger'}>
-            <Text className="capitalize">{purchase.status}</Text>
+            <Text className="capitalize text-xs font-semibold">{purchase.status}</Text>
           </Badge>
         </View>
-        <Text className="font-semibold">{purchase.supplierName}</Text>
-        <Text className="text-neutral-500 text-xs capitalize">{purchase.paymentMethod}</Text>
+        <Text className="font-semibold text-neutral-900 dark:text-neutral-50">{purchase.supplierName}</Text>
+        <Text className="text-neutral-500 dark:text-neutral-400 text-xs capitalize">{purchase.paymentMethod}</Text>
       </Card>
 
       <Card className="mb-4">
@@ -63,12 +66,12 @@ export default function PurchaseDetail() {
             }
           >
             <View className="flex-1">
-              <Text numberOfLines={1}>{item.productName}</Text>
-              <Text className="text-xs text-neutral-500">
+              <Text className="font-medium text-neutral-900 dark:text-neutral-50" numberOfLines={1}>{item.productName}</Text>
+              <Text className="text-xs text-neutral-500 dark:text-neutral-400">
                 {item.quantity} {item.unit} × {formatMoney(item.unitCost, symbol)}
               </Text>
             </View>
-            <Text className="font-medium">{formatMoney(item.total, symbol)}</Text>
+            <Text className="font-medium text-neutral-900 dark:text-neutral-50">{formatMoney(item.total, symbol)}</Text>
           </View>
         ))}
       </Card>
@@ -86,8 +89,8 @@ export default function PurchaseDetail() {
 
       <Button variant="outline" className="mb-6" onPress={() => setShowPrintSheet(true)}>
         <View className="flex-row items-center gap-2">
-          <Printer size={16} color="#0f172a" />
-          <Text>Print / Share Receipt</Text>
+          <Printer size={16} color={isDark ? '#60a5fa' : '#2563eb'} />
+          <Text className="text-neutral-900 dark:text-neutral-50 font-semibold">Print / Share Receipt</Text>
         </View>
       </Button>
 
@@ -112,8 +115,8 @@ export default function PurchaseDetail() {
 function SummaryRow({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return (
     <View className="flex-row items-center justify-between py-1">
-      <Text className={bold ? 'font-semibold text-base' : 'text-neutral-500'}>{label}</Text>
-      <Text className={bold ? 'font-bold text-lg' : 'font-medium'}>{value}</Text>
+      <Text className={bold ? 'font-semibold text-base text-neutral-900 dark:text-neutral-50' : 'text-neutral-500 dark:text-neutral-400'}>{label}</Text>
+      <Text className={bold ? 'font-bold text-lg text-neutral-900 dark:text-neutral-50' : 'font-medium text-neutral-900 dark:text-neutral-50'}>{value}</Text>
     </View>
   );
 }

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import { View, KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch } from 'react-native';
 import { router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { ChevronLeft } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { OnboardingProgress } from '@/components/shared/onboarding-progress';
@@ -16,6 +17,8 @@ import { requestNotificationPermission } from '@/lib/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 
 export default function Step3() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const {
     businessName,
     businessType,
@@ -69,12 +72,12 @@ export default function Step3() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
         <ScrollView className="flex-1 px-6 pt-8" keyboardShouldPersistTaps="handled">
           <Pressable onPress={() => router.back()} className="mb-4 flex-row items-center">
-            <ChevronLeft size={20} color="#64748b" />
-            <Text className="text-neutral-500 ml-1">Back</Text>
+            <ChevronLeft size={20} color={isDark ? '#94a3b8' : '#64748b'} />
+            <Text className="text-neutral-500 dark:text-neutral-400 ml-1">Back</Text>
           </Pressable>
 
           <Text className="text-3xl font-bold mb-1">Tax settings</Text>
-          <Text className="text-neutral-500 mb-8">You can change these anytime in Settings</Text>
+          <Text className="text-neutral-500 dark:text-neutral-400 mb-8">You can change these anytime in Settings</Text>
 
           <View className="flex-row items-center justify-between mb-5">
             <Text className="text-base font-medium">Enable tax on sales</Text>
@@ -83,24 +86,26 @@ export default function Step3() {
 
           {taxEnabled && (
             <>
-              <Text className="text-sm font-medium mb-2 text-neutral-700">Tax label</Text>
+              <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Tax label</Text>
               <View className="flex-row gap-2 mb-5">
                 {['GST', 'VAT', 'Tax'].map((label) => (
                   <Pressable
                     key={label}
                     onPress={() => setField('taxLabel', label)}
                     className={`rounded-full border px-4 py-2 ${
-                      taxLabel === label ? 'border-primary bg-primary-light' : 'border-border'
+                      taxLabel === label
+                        ? 'border-primary bg-primary-light dark:bg-primary-dark/20'
+                        : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark'
                     }`}
                   >
-                    <Text className={taxLabel === label ? 'text-primary font-semibold' : ''}>
+                    <Text className={taxLabel === label ? 'text-primary dark:text-blue-400 font-semibold' : 'text-neutral-700 dark:text-neutral-300'}>
                       {label}
                     </Text>
                   </Pressable>
                 ))}
               </View>
 
-              <Text className="text-sm font-medium mb-2 text-neutral-700">Tax number (optional)</Text>
+              <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Tax number (optional)</Text>
               <Input
                 placeholder="29XXXXX1234Z1ZX"
                 value={taxNumber}
@@ -108,7 +113,7 @@ export default function Step3() {
                 className="mb-5"
               />
 
-              <Text className="text-sm font-medium mb-2 text-neutral-700">Default tax rate (%)</Text>
+              <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Default tax rate (%)</Text>
               <Input
                 placeholder="5"
                 value={taxRate}
@@ -119,7 +124,7 @@ export default function Step3() {
             </>
           )}
 
-          <Text className="text-sm font-medium mb-2 text-neutral-700">Receipt footer (optional)</Text>
+          <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Receipt footer (optional)</Text>
           <Input
             placeholder="Thank you! Visit again."
             value={receiptFooter}

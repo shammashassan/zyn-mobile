@@ -15,6 +15,7 @@
   "dependencies": {
     "@expo/metro-runtime": "~57.0.7",
     "@finan-me/react-native-thermal-printer": "^1.0.9",
+    "@react-navigation/native": "^7.3.13",
     "@rn-primitives/portal": "^1.5.2",
     "@rn-primitives/slot": "^1.5.2",
     "@tanstack/react-query": "^5.101.2",
@@ -27,7 +28,7 @@
     "expo-camera": "^57.0.3",
     "expo-constants": "~57.0.7",
     "expo-crypto": "^57.0.1",
-    "expo-dev-client": "~57.0.8",
+    "expo-dev-client": "~57.0.9",
     "expo-document-picker": "^57.0.1",
     "expo-file-system": "^57.0.1",
     "expo-haptics": "^57.0.1",

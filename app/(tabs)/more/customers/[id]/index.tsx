@@ -2,7 +2,8 @@ import * as React from 'react';
 import { useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
-import { ChevronLeft, Receipt, Wallet } from 'lucide-react-native';
+import { useColorScheme } from 'nativewind';
+import { ChevronLeft, Receipt, Wallet, FileText } from 'lucide-react-native';
 import { ScrollScreen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
 import { Card } from '@/components/ui/card';
@@ -22,6 +23,8 @@ import { formatMoney } from '@/lib/currency';
 import { format } from 'date-fns';
 
 export default function CustomerProfile() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: customer } = useCustomer(id);
   const { data: sales } = useCustomerSales(id);
@@ -35,7 +38,7 @@ export default function CustomerProfile() {
   if (!customer) {
     return (
       <ScrollScreen>
-        <Text className="text-neutral-500 text-center mt-10">Loading…</Text>
+        <Text className="text-neutral-500 dark:text-neutral-400 text-center mt-10">Loading…</Text>
       </ScrollScreen>
     );
   }
@@ -51,7 +54,7 @@ export default function CustomerProfile() {
     <ScrollScreen>
       <View className="flex-row items-center pt-2 pb-4">
         <Pressable onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={22} color="#0f172a" />
+          <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
         </Pressable>
       </View>
 
@@ -94,7 +97,7 @@ export default function CustomerProfile() {
         </Button>
         <Button variant="outline" className="flex-1" onPress={() => setShowPayment(true)}>
           <View className="flex-row items-center gap-2">
-            <Wallet size={16} color="#0f172a" />
+            <Wallet size={16} color={isDark ? '#f8fafc' : '#0f172a'} />
             <Text>Record Payment</Text>
           </View>
         </Button>
@@ -102,14 +105,17 @@ export default function CustomerProfile() {
 
       <Pressable onPress={() => router.push(`/more/customers/${customer.id}/statement`)} className="mb-6">
         <Card className="flex-row items-center justify-between">
-          <Text className="font-medium">📄 Customer Statement</Text>
-          <Text className="text-primary text-sm">View →</Text>
+          <View className="flex-row items-center gap-3">
+            <FileText size={18} color={isDark ? '#60a5fa' : '#2563eb'} />
+            <Text className="font-medium">Customer Statement</Text>
+          </View>
+          <Text className="text-primary dark:text-blue-400 text-sm font-semibold">View →</Text>
         </Card>
       </Pressable>
 
       <Text className="text-lg font-semibold mb-3">Purchase History</Text>
       <Card className="mb-6">
-        {(sales?.length ?? 0) === 0 && <Text className="text-neutral-500">No purchases yet</Text>}
+        {(sales?.length ?? 0) === 0 && <Text className="text-neutral-500 dark:text-neutral-400">No purchases yet</Text>}
         {sales?.map((s, idx) => (
           <Pressable
             key={s.id}

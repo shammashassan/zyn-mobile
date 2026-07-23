@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import { View, Pressable, ScrollView } from 'react-native';
 import { router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { ChevronLeft, ChevronRight, FileText, BarChart3, TrendingUp, Package, Receipt, UserCog } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -30,14 +31,25 @@ const REPORTS: { key: ReportKey; label: string; icon: typeof BarChart3 }[] = [
 ];
 
 export default function ReportsScreen() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const [selected, setSelected] = useState<ReportKey | null>(null);
   const { period, setPeriod, from, to } = usePeriodPicker('month');
 
   return (
     <Screen>
       <View className="flex-row items-center px-4 pt-2 pb-2">
-        <Pressable onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={22} color="#0f172a" />
+        <Pressable
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/more');
+            }
+          }}
+          className="p-2 -ml-2"
+        >
+          <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
         </Pressable>
         <Text className="text-lg font-semibold ml-1">Reports</Text>
       </View>
@@ -49,14 +61,14 @@ export default function ReportsScreen() {
         </View>
 
         {!selected ? (
-          <View className="gap-2">
+          <View className="gap-2.5">
             {REPORTS.map((r) => (
               <Pressable key={r.key} onPress={() => setSelected(r.key)}>
-                <Card className="flex-row items-center gap-3">
-                  <View className="h-10 w-10 items-center justify-center rounded-full bg-primary-light">
-                    <r.icon size={18} color="#2563eb" />
+                <Card className="flex-row items-center gap-3.5 p-4 active:scale-[0.99] transition-all">
+                  <View className="h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10">
+                    <r.icon size={20} color={isDark ? '#60a5fa' : '#2563eb'} />
                   </View>
-                  <Text className="flex-1 font-medium">{r.label}</Text>
+                  <Text className="flex-1 font-semibold text-neutral-900 dark:text-neutral-50">{r.label}</Text>
                   <ChevronRight size={18} color="#94a3b8" />
                 </Card>
               </Pressable>
@@ -64,8 +76,8 @@ export default function ReportsScreen() {
           </View>
         ) : (
           <>
-            <Pressable onPress={() => setSelected(null)} className="mb-3">
-              <Text className="text-primary font-medium">← Back to Reports</Text>
+            <Pressable onPress={() => setSelected(null)} className="mb-4 flex-row items-center gap-1">
+              <Text className="text-primary dark:text-blue-400 font-semibold">← Back to Reports</Text>
             </Pressable>
             {selected === 'sales' && <SalesSummaryPreview from={from} to={to} />}
             {selected === 'pnl' && <ProfitLossPreview from={from} to={to} />}
@@ -89,6 +101,8 @@ function ReportRow({ label, value, bold }: { label: string; value: string; bold?
 }
 
 function GeneratePdfButton({ onPress }: { onPress: () => Promise<string> }) {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const [loading, setLoading] = useState(false);
   return (
     <Button
@@ -106,7 +120,7 @@ function GeneratePdfButton({ onPress }: { onPress: () => Promise<string> }) {
       }}
     >
       <View className="flex-row items-center gap-2">
-        <FileText size={16} color="#0f172a" />
+        <FileText size={16} color={isDark ? '#f8fafc' : '#0f172a'} />
         <Text>Generate PDF</Text>
       </View>
     </Button>

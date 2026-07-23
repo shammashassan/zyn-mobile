@@ -15,28 +15,28 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: cn(
-          'bg-primary active:bg-primary/90 shadow-sm shadow-black/5',
+          'bg-primary active:bg-primary/90 shadow-sm shadow-black/5 rounded-btn h-11',
           Platform.select({ web: 'hover:bg-primary/90' })
         ),
         destructive: cn(
-          'bg-destructive active:bg-destructive/90 dark:bg-destructive/60 shadow-sm shadow-black/5',
+          'bg-danger active:bg-danger/90 shadow-sm shadow-black/5 rounded-btn h-11',
           Platform.select({
-            web: 'hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
+            web: 'hover:bg-danger/90',
           })
         ),
         outline: cn(
-          'border-border bg-background active:bg-accent dark:bg-input/30 dark:border-input dark:active:bg-input/50 border shadow-sm shadow-black/5',
+          'border border-border dark:border-border-dark bg-white dark:bg-surface-dark active:bg-neutral-100 dark:active:bg-neutral-800 shadow-sm shadow-black/5 rounded-btn h-11',
           Platform.select({
-            web: 'hover:bg-accent dark:hover:bg-input/50',
+            web: 'hover:bg-neutral-100 dark:hover:bg-neutral-800',
           })
         ),
         secondary: cn(
-          'bg-secondary active:bg-secondary/80 shadow-sm shadow-black/5',
-          Platform.select({ web: 'hover:bg-secondary/80' })
+          'bg-neutral-100 dark:bg-neutral-800 active:bg-neutral-200 dark:active:bg-neutral-700 shadow-sm shadow-black/5 rounded-btn h-11',
+          Platform.select({ web: 'hover:bg-neutral-200' })
         ),
         ghost: cn(
-          'active:bg-accent dark:active:bg-accent/50',
-          Platform.select({ web: 'hover:bg-accent dark:hover:bg-accent/50' })
+          'active:bg-neutral-100 dark:active:bg-neutral-800 rounded-btn h-11',
+          Platform.select({ web: 'hover:bg-neutral-100 dark:hover:bg-neutral-800' })
         ),
         link: '',
       },
@@ -56,22 +56,19 @@ const buttonVariants = cva(
 
 const buttonTextVariants = cva(
   cn(
-    'text-foreground text-sm font-medium',
+    'text-neutral-900 dark:text-neutral-50 text-sm font-semibold',
     Platform.select({ web: 'pointer-events-none transition-colors' })
   ),
   {
     variants: {
       variant: {
-        default: 'text-primary-foreground',
-        destructive: 'text-white',
-        outline: cn(
-          'group-active:text-accent-foreground',
-          Platform.select({ web: 'group-hover:text-accent-foreground' })
-        ),
-        secondary: 'text-secondary-foreground',
-        ghost: 'group-active:text-accent-foreground',
+        default: 'text-white font-semibold',
+        destructive: 'text-white font-semibold',
+        outline: 'text-neutral-900 dark:text-neutral-50 font-semibold',
+        secondary: 'text-neutral-900 dark:text-neutral-50 font-semibold',
+        ghost: 'text-neutral-900 dark:text-neutral-50 font-semibold',
         link: cn(
-          'text-primary group-active:underline',
+          'text-primary dark:text-blue-400 group-active:underline',
           Platform.select({ web: 'underline-offset-4 hover:underline group-hover:underline' })
         ),
       },

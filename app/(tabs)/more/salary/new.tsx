@@ -47,7 +47,16 @@ export default function NewEmployee() {
     <Screen>
       <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
         <Text className="text-lg font-semibold">New Employee</Text>
-        <Pressable onPress={() => router.back()} className="p-2">
+        <Pressable
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/more/salary');
+            }
+          }}
+          className="p-2"
+        >
           <X size={20} color="#64748b" />
         </Pressable>
       </View>

@@ -1,6 +1,8 @@
 import * as React from 'react';
-import { View, Pressable, Alert } from 'react-native';
+import { useState } from 'react';
+import { View, Pressable } from 'react-native';
 import { router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import {
   ShoppingCart,
   Users,
@@ -12,6 +14,7 @@ import {
 } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
+import { AlertModal } from '@/components/shared/alert-modal';
 
 const LIVE_MODULES = [
   { key: 'purchases', label: 'Purchases', icon: ShoppingCart, href: '/more/purchases' as const },
@@ -25,6 +28,12 @@ const LIVE_MODULES = [
 const UPCOMING_MODULES: { key: string; label: string; icon: typeof ShoppingCart; phase: number }[] = [];
 
 export default function MoreIndex() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const [upcomingInfo, setUpcomingInfo] = useState<{ title: string; message: string } | null>(null);
+
+  const iconColor = isDark ? '#60a5fa' : '#2563eb';
+
   return (
     <Screen>
       <View className="px-4 pt-4 pb-2">
@@ -36,9 +45,9 @@ export default function MoreIndex() {
           <Pressable
             key={m.key}
             onPress={() => router.push(m.href)}
-            className="w-[47%] items-center rounded-card border border-border dark:border-border-dark bg-white dark:bg-surface-dark py-6"
+            className="w-[47%] items-center rounded-card border border-border dark:border-border-dark bg-white dark:bg-surface-dark py-6 shadow-sm shadow-black/5"
           >
-            <m.icon size={24} color="#2563eb" />
+            <m.icon size={24} color={iconColor} />
             <Text className="mt-2 font-medium">{m.label}</Text>
           </Pressable>
         ))}
@@ -47,24 +56,38 @@ export default function MoreIndex() {
           <Pressable
             key={m.key}
             onPress={() =>
-              Alert.alert(m.label, `${m.label} arrives in Phase ${m.phase} of the build.`)
+              setUpcomingInfo({
+                title: m.label,
+                message: `${m.label} arrives in Phase ${m.phase} of the build.`,
+              })
             }
-            className="w-[47%] items-center rounded-card border border-border dark:border-border-dark bg-white dark:bg-surface-dark py-6 opacity-60"
+            className="w-[47%] items-center rounded-card border border-border dark:border-border-dark bg-white dark:bg-surface-dark py-6 opacity-60 shadow-sm shadow-black/5"
           >
             <m.icon size={24} color="#64748b" />
             <Text className="mt-2 font-medium">{m.label}</Text>
-            <Text className="text-xs text-neutral-500 mt-0.5">Phase {m.phase}</Text>
+            <Text className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Phase {m.phase}</Text>
           </Pressable>
         ))}
 
         <Pressable
           onPress={() => router.push('/settings')}
-          className="w-[47%] items-center rounded-card border border-primary bg-primary-light py-6"
+          className="w-[47%] items-center rounded-card border border-primary/30 dark:border-primary/40 bg-primary-light dark:bg-surface-dark py-6 shadow-sm shadow-black/5"
         >
-          <SettingsIcon size={24} color="#2563eb" />
-          <Text className="mt-2 font-medium text-primary">Settings</Text>
+          <SettingsIcon size={24} color={iconColor} />
+          <Text className="mt-2 font-medium text-primary dark:text-blue-400">Settings</Text>
         </Pressable>
       </View>
+
+      {upcomingInfo && (
+        <AlertModal
+          visible={!!upcomingInfo}
+          title={upcomingInfo.title}
+          message={upcomingInfo.message}
+          type="info"
+          confirmText="OK"
+          onConfirm={() => setUpcomingInfo(null)}
+        />
+      )}
     </Screen>
   );
 }

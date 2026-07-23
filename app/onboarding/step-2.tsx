@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View, KeyboardAvoidingView, Platform, Pressable, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
+import { useColorScheme } from 'nativewind';
 import { Screen } from '@/components/shared/screen';
 import { OnboardingProgress } from '@/components/shared/onboarding-progress';
 import { Text } from '@/components/ui/text';
@@ -11,6 +12,8 @@ import { useOnboardingStore, CURRENCIES } from '@/stores/onboardingStore';
 import { cn } from '@/lib/utils';
 
 export default function Step2() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { currencyCode, phone, address, setField } = useOnboardingStore();
 
   return (
@@ -19,14 +22,14 @@ export default function Step2() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
         <ScrollView className="flex-1 px-6 pt-8" keyboardShouldPersistTaps="handled">
           <Pressable onPress={() => router.back()} className="mb-4 flex-row items-center">
-            <ChevronLeft size={20} color="#64748b" />
-            <Text className="text-neutral-500 ml-1">Back</Text>
+            <ChevronLeft size={20} color={isDark ? '#94a3b8' : '#64748b'} />
+            <Text className="text-neutral-500 dark:text-neutral-400 ml-1">Back</Text>
           </Pressable>
 
           <Text className="text-3xl font-bold mb-1">Currency & contact</Text>
-          <Text className="text-neutral-500 mb-8">How should we show your numbers?</Text>
+          <Text className="text-neutral-500 dark:text-neutral-400 mb-8">How should we show your numbers?</Text>
 
-          <Text className="text-sm font-medium mb-2 text-neutral-700">Currency</Text>
+          <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Currency</Text>
           <View className="flex-row flex-wrap gap-2 mb-6">
             {CURRENCIES.map((c) => (
               <Pressable
@@ -38,18 +41,18 @@ export default function Step2() {
                 className={cn(
                   'rounded-full border px-4 py-2',
                   currencyCode === c.code
-                    ? 'border-primary bg-primary-light'
-                    : 'border-border dark:border-border-dark',
+                    ? 'border-primary bg-primary-light dark:bg-primary-dark/20'
+                    : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark',
                 )}
               >
-                <Text className={cn(currencyCode === c.code && 'text-primary font-semibold')}>
+                <Text className={currencyCode === c.code ? 'text-primary dark:text-blue-400 font-semibold' : 'text-neutral-700 dark:text-neutral-300'}>
                   {c.symbol} {c.code}
                 </Text>
               </Pressable>
             ))}
           </View>
 
-          <Text className="text-sm font-medium mb-2 text-neutral-700">Phone (optional)</Text>
+          <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Phone (optional)</Text>
           <Input
             placeholder="+91 98765 43210"
             value={phone}
@@ -58,7 +61,7 @@ export default function Step2() {
             className="mb-5"
           />
 
-          <Text className="text-sm font-medium mb-2 text-neutral-700">Address (optional)</Text>
+          <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Address (optional)</Text>
           <Input
             placeholder="12 Market Street, Kozhikode"
             value={address}

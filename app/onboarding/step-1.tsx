@@ -48,11 +48,11 @@ export default function Step1() {
       >
         <View className="flex-1 px-6 pt-8">
           <Text className="text-3xl font-bold mb-1">Let&apos;s set up your shop</Text>
-          <Text className="text-neutral-500 mb-8">Tell us a bit about your business</Text>
+          <Text className="text-neutral-500 dark:text-neutral-400 mb-8">Tell us a bit about your business</Text>
 
           <Pressable
             onPress={pickLogo}
-            className="self-center mb-8 h-24 w-24 items-center justify-center rounded-full bg-primary-light border border-dashed border-primary"
+            className="self-center mb-8 h-24 w-24 items-center justify-center rounded-full bg-primary-light dark:bg-neutral-800 border border-dashed border-primary"
           >
             {logoPath ? (
               <Image source={{ uri: logoPath }} className="h-24 w-24 rounded-full" />
@@ -61,7 +61,7 @@ export default function Step1() {
             )}
           </Pressable>
 
-          <Text className="text-sm font-medium mb-2 text-neutral-700">Business Name *</Text>
+          <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Business Name *</Text>
           <Input
             placeholder="e.g. Ahmed's Grocery"
             value={businessName}
@@ -70,7 +70,7 @@ export default function Step1() {
           />
           {error && <Text className="text-danger text-sm mb-3">{error}</Text>}
 
-          <Text className="text-sm font-medium mb-2 mt-5 text-neutral-700">Business Type</Text>
+          <Text className="text-sm font-medium mb-2 mt-5 text-neutral-700 dark:text-neutral-300">Business Type</Text>
           <View className="flex-row gap-2">
             {TYPES.map((t) => (
               <Pressable
@@ -79,11 +79,11 @@ export default function Step1() {
                 className={cn(
                   'flex-1 items-center rounded-btn border py-3',
                   businessType === t
-                    ? 'border-primary bg-primary-light'
-                    : 'border-border dark:border-border-dark',
+                    ? 'border-primary bg-primary-light dark:bg-primary-dark/20'
+                    : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark',
                 )}
               >
-                <Text className={cn(businessType === t && 'text-primary font-semibold')}>{t}</Text>
+                <Text className={businessType === t ? 'text-primary dark:text-blue-400 font-semibold' : 'text-neutral-700 dark:text-neutral-300'}>{t}</Text>
               </Pressable>
             ))}
           </View>

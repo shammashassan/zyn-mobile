@@ -6,7 +6,7 @@ import { Platform, Text as RNText, type Role } from 'react-native';
 
 const textVariants = cva(
   cn(
-    'text-foreground text-base',
+    'text-neutral-900 dark:text-neutral-50 text-base',
     Platform.select({
       web: 'select-text',
     })
@@ -16,24 +16,24 @@ const textVariants = cva(
       variant: {
         default: '',
         h1: cn(
-          'text-center text-4xl font-extrabold tracking-tight',
+          'text-center text-4xl font-extrabold tracking-tight text-neutral-900 dark:text-neutral-50',
           Platform.select({ web: 'scroll-m-20 text-balance' })
         ),
         h2: cn(
-          'border-border border-b pb-2 text-3xl font-semibold tracking-tight',
+          'border-border dark:border-border-dark border-b pb-2 text-3xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-50',
           Platform.select({ web: 'scroll-m-20 first:mt-0' })
         ),
-        h3: cn('text-2xl font-semibold tracking-tight', Platform.select({ web: 'scroll-m-20' })),
-        h4: cn('text-xl font-semibold tracking-tight', Platform.select({ web: 'scroll-m-20' })),
-        p: 'mt-3 leading-7 sm:mt-6',
-        blockquote: 'mt-4 border-l-2 pl-3 italic sm:mt-6 sm:pl-6',
+        h3: cn('text-2xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-50', Platform.select({ web: 'scroll-m-20' })),
+        h4: cn('text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-50', Platform.select({ web: 'scroll-m-20' })),
+        p: 'mt-3 leading-7 sm:mt-6 text-neutral-900 dark:text-neutral-100',
+        blockquote: 'mt-4 border-l-2 pl-3 italic sm:mt-6 sm:pl-6 text-neutral-800 dark:text-neutral-200',
         code: cn(
-          'bg-muted relative rounded px-[0.3rem] py-[0.2rem] font-mono text-sm font-semibold'
+          'bg-neutral-100 dark:bg-neutral-800 relative rounded px-[0.3rem] py-[0.2rem] font-mono text-sm font-semibold text-neutral-900 dark:text-neutral-100'
         ),
-        lead: 'text-muted-foreground text-xl',
-        large: 'text-lg font-semibold',
-        small: 'text-sm font-medium leading-none',
-        muted: 'text-muted-foreground text-sm',
+        lead: 'text-neutral-600 dark:text-neutral-400 text-xl',
+        large: 'text-lg font-semibold text-neutral-900 dark:text-neutral-50',
+        small: 'text-sm font-medium leading-none text-neutral-800 dark:text-neutral-200',
+        muted: 'text-neutral-500 dark:text-neutral-400 text-sm',
       },
     },
     defaultVariants: {

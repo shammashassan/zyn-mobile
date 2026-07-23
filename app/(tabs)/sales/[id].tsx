@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { useState } from 'react';
-import { View, Pressable, Alert } from 'react-native';
+import { View, Pressable } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { ChevronLeft, Printer, Wallet, Undo2 } from 'lucide-react-native';
 import { ScrollScreen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -10,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PrintActionSheet } from '@/components/shared/print-action-sheet';
 import { RecordPaymentModal } from '@/components/shared/record-payment-modal';
+import { AlertModal } from '@/components/shared/alert-modal';
 import { useSale, useRecordPayment, useRefundSale } from '@/hooks/useSales';
 import { usePrintSaleReceipt, useShareSalePDF } from '@/hooks/usePrinting';
 import { useSettings } from '@/hooks/useSettings';
@@ -17,12 +19,15 @@ import { formatMoney } from '@/lib/currency';
 import { format } from 'date-fns';
 
 export default function SaleDetail() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: sale, isLoading } = useSale(id);
   const { data: settings } = useSettings();
   const symbol = settings?.currency_symbol ?? '₹';
   const [showPrintSheet, setShowPrintSheet] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
+  const [showRefundModal, setShowRefundModal] = useState(false);
   const printReceipt = usePrintSaleReceipt();
   const sharePdf = useShareSalePDF();
   const recordPayment = useRecordPayment();
@@ -31,7 +36,7 @@ export default function SaleDetail() {
   if (isLoading || !sale) {
     return (
       <ScrollScreen>
-        <Text className="text-neutral-500 text-center mt-10">Loading…</Text>
+        <Text className="text-neutral-500 dark:text-neutral-400 text-center mt-10">Loading…</Text>
       </ScrollScreen>
     );
   }
@@ -40,39 +45,38 @@ export default function SaleDetail() {
   const canRecordPayment = sale.type === 'b2b' && sale.status === 'credit' && outstanding > 0;
   const canRefund = sale.status !== 'refunded';
 
-  function confirmRefund() {
-    Alert.alert(
-      'Refund this sale?',
-      'Stock will be added back for every item and this sale will be marked refunded. This cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Refund',
-          style: 'destructive',
-          onPress: () => refundSale.mutate(sale!.id),
-        },
-      ],
-    );
+  async function handleRefund() {
+    await refundSale.mutateAsync(sale!.id);
+    setShowRefundModal(false);
   }
 
   return (
     <ScrollScreen>
       <View className="flex-row items-center px-0 pt-2 pb-4">
-        <Pressable onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={22} color="#0f172a" />
+        <Pressable
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/(tabs)/sales');
+            }
+          }}
+          className="p-2 -ml-2"
+        >
+          <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
         </Pressable>
-        <Text className="text-lg font-semibold ml-1">{sale.saleNumber}</Text>
+        <Text className="text-lg font-semibold ml-1 text-neutral-900 dark:text-neutral-50">{sale.saleNumber}</Text>
       </View>
 
       <Card className="mb-4">
         <View className="flex-row items-center justify-between mb-3">
-          <Text className="text-neutral-500">{format(sale.createdAt, 'dd MMM yyyy, h:mm a')}</Text>
+          <Text className="text-neutral-500 dark:text-neutral-400">{format(sale.createdAt, 'dd MMM yyyy, h:mm a')}</Text>
           <Badge variant={sale.status === 'completed' ? 'success' : sale.status === 'credit' ? 'warning' : 'danger'}>
-            <Text className="capitalize">{sale.status}</Text>
+            <Text className="capitalize text-xs font-semibold">{sale.status}</Text>
           </Badge>
         </View>
-        <Text className="font-semibold">{sale.customerName}</Text>
-        <Text className="text-neutral-500 text-xs capitalize">{sale.type} sale · {sale.paymentMethod}</Text>
+        <Text className="font-semibold text-neutral-900 dark:text-neutral-50">{sale.customerName}</Text>
+        <Text className="text-neutral-500 dark:text-neutral-400 text-xs capitalize">{sale.type} sale · {sale.paymentMethod}</Text>
       </Card>
 
       <Card className="mb-4">
@@ -86,12 +90,12 @@ export default function SaleDetail() {
             }
           >
             <View className="flex-1">
-              <Text numberOfLines={1}>{item.productName}</Text>
-              <Text className="text-xs text-neutral-500">
+              <Text className="font-medium text-neutral-900 dark:text-neutral-50" numberOfLines={1}>{item.productName}</Text>
+              <Text className="text-xs text-neutral-500 dark:text-neutral-400">
                 {item.quantity} {item.unit} × {formatMoney(item.unitPrice, symbol)}
               </Text>
             </View>
-            <Text className="font-medium">{formatMoney(item.total, symbol)}</Text>
+            <Text className="font-medium text-neutral-900 dark:text-neutral-50">{formatMoney(item.total, symbol)}</Text>
           </View>
         ))}
       </Card>
@@ -115,23 +119,23 @@ export default function SaleDetail() {
         <Button className="mb-3" onPress={() => setShowPayment(true)}>
           <View className="flex-row items-center gap-2">
             <Wallet size={16} color="#fff" />
-            <Text>Record Payment</Text>
+            <Text className="text-white font-semibold">Record Payment</Text>
           </View>
         </Button>
       )}
 
       <Button variant="outline" className="mb-3" onPress={() => setShowPrintSheet(true)}>
         <View className="flex-row items-center gap-2">
-          <Printer size={16} color="#0f172a" />
-          <Text>Print / Share Receipt</Text>
+          <Printer size={16} color={isDark ? '#60a5fa' : '#2563eb'} />
+          <Text className="text-neutral-900 dark:text-neutral-50 font-semibold">Print / Share Receipt</Text>
         </View>
       </Button>
 
       {canRefund && (
-        <Button variant="outline" className="mb-6" onPress={confirmRefund} loading={refundSale.isPending}>
+        <Button variant="outline" className="mb-6 border-danger/30 dark:border-danger/40" onPress={() => setShowRefundModal(true)} loading={refundSale.isPending}>
           <View className="flex-row items-center gap-2">
             <Undo2 size={16} color="#dc2626" />
-            <Text className="text-danger">Refund</Text>
+            <Text className="text-danger font-semibold">Refund</Text>
           </View>
         </Button>
       )}
@@ -141,7 +145,7 @@ export default function SaleDetail() {
         onClose={() => setShowPrintSheet(false)}
         printing={printReceipt.isPending}
         sharingPdf={sharePdf.isPending}
-        allowPdf={sale.type === 'b2b'}
+        allowPdf={true}
         onPrintThermal={async () => {
           await printReceipt.mutateAsync(sale);
           setShowPrintSheet(false);
@@ -150,6 +154,17 @@ export default function SaleDetail() {
           await sharePdf.mutateAsync(sale);
           setShowPrintSheet(false);
         }}
+      />
+
+      <AlertModal
+        visible={showRefundModal}
+        title="Refund this sale?"
+        message="Stock will be added back for every item and this sale will be marked refunded. This cannot be undone."
+        type="danger"
+        confirmText="Refund"
+        cancelText="Cancel"
+        onConfirm={handleRefund}
+        onCancel={() => setShowRefundModal(false)}
       />
 
       {canRecordPayment && (
@@ -171,8 +186,8 @@ export default function SaleDetail() {
 function SummaryRow({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return (
     <View className="flex-row items-center justify-between py-1">
-      <Text className={bold ? 'font-semibold text-base' : 'text-neutral-500'}>{label}</Text>
-      <Text className={bold ? 'font-bold text-lg' : 'font-medium'}>{value}</Text>
+      <Text className={bold ? 'font-semibold text-base text-neutral-900 dark:text-neutral-50' : 'text-neutral-500 dark:text-neutral-400'}>{label}</Text>
+      <Text className={bold ? 'font-bold text-lg text-neutral-900 dark:text-neutral-50' : 'font-medium text-neutral-900 dark:text-neutral-50'}>{value}</Text>
     </View>
   );
 }

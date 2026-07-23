@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import { View, Pressable, FlatList, Alert, Platform, PermissionsAndroid } from 'react-native';
 import { router } from 'expo-router';
+import { useColorScheme } from 'nativewind';
 import { ChevronLeft, Bluetooth, Printer as PrinterIcon, CheckCircle2 } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -14,7 +15,7 @@ import { SETTINGS_KEYS } from '@/repositories/settings.repo';
 import { PrinterService } from '@/services/printer.service';
 import type { DiscoveredPrinter } from '@/lib/thermal-printer';
 import { cn } from '@/lib/utils';
-
+import { AlertModal, type AlertType } from '@/components/shared/alert-modal';
 async function ensureBluetoothPermission(): Promise<boolean> {
   if (Platform.OS !== 'android') return true;
   if (Platform.Version >= 31) {
@@ -33,9 +34,9 @@ async function ensureBluetoothPermission(): Promise<boolean> {
   return granted === 'granted';
 }
 
-import { AlertModal, type AlertType } from '@/components/shared/alert-modal';
-
 export default function PrinterSetup() {
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
   const { data: settings } = useSettings();
   const updateSettings = useUpdateSettings();
   const savedAddress = settings?.[SETTINGS_KEYS.thermalPrinterAddress] ?? null;
@@ -80,7 +81,7 @@ export default function PrinterSetup() {
     setConnecting(device.address);
     try {
       await updateSettings.mutateAsync({ [SETTINGS_KEYS.thermalPrinterAddress]: device.address });
-      showAlert('Printer connected ✅', `${device.name} is now your default printer.`, 'success');
+      showAlert('Printer connected', `${device.name} is now your default printer.`, 'success');
     } catch (e) {
       showAlert('Connection failed', e instanceof Error ? e.message : 'Could not save printer.', 'danger');
     } finally {
@@ -121,7 +122,7 @@ export default function PrinterSetup() {
     <Screen>
       <View className="flex-row items-center px-4 pt-2 pb-2">
         <Pressable onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={22} color="#0f172a" />
+          <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
         </Pressable>
         <Text className="text-lg font-semibold ml-1">Printer Setup</Text>
       </View>
@@ -133,7 +134,7 @@ export default function PrinterSetup() {
               <CheckCircle2 size={22} color="#16a34a" />
               <View className="flex-1">
                 <Text className="font-semibold">Printer Connected</Text>
-                <Text className="text-neutral-500 text-xs">{savedAddress}</Text>
+                <Text className="text-neutral-500 dark:text-neutral-400 text-xs">{savedAddress}</Text>
               </View>
             </View>
             <View className="flex-row gap-2 mt-4">
