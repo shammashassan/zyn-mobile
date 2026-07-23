@@ -6,6 +6,7 @@ import { X, ChevronLeft, CheckCircle2, Search } from 'lucide-react-native';
 import { Screen, ScrollScreen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
+
 import { Input } from '@/components/ui/input';
 import { ProductPicker } from '@/components/pos/product-picker';
 import { CartLine } from '@/components/pos/cart-line';

@@ -75,13 +75,13 @@ export default function ProductsIndex() {
             <Pressable
               onPress={() => setStockFilter(item.key)}
               className={cn(
-                'rounded-full border px-3 py-1.5',
+                'rounded-full border px-3.5 py-1.5',
                 stockFilter === item.key
-                  ? 'border-primary bg-primary-light'
-                  : 'border-border dark:border-border-dark',
+                  ? 'border-primary bg-primary'
+                  : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark',
               )}
             >
-              <Text className={cn('text-sm', stockFilter === item.key && 'text-primary font-semibold')}>
+              <Text className={cn('text-sm', stockFilter === item.key ? 'text-white font-semibold' : 'text-neutral-700 dark:text-neutral-300')}>
                 {item.label}
               </Text>
             </Pressable>
@@ -101,13 +101,13 @@ export default function ProductsIndex() {
               <Pressable
                 onPress={() => setCategoryId(item.id)}
                 className={cn(
-                  'rounded-full border px-3 py-1.5',
+                  'rounded-full border px-3.5 py-1.5',
                   categoryId === item.id
-                    ? 'border-primary bg-primary-light'
-                    : 'border-border dark:border-border-dark',
+                    ? 'border-primary bg-primary'
+                    : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark',
                 )}
               >
-                <Text className={cn('text-sm', categoryId === item.id && 'text-primary font-semibold')}>
+                <Text className={cn('text-sm', categoryId === item.id ? 'text-white font-semibold' : 'text-neutral-700 dark:text-neutral-300')}>
                   {item.name}
                 </Text>
               </Pressable>
@@ -135,7 +135,7 @@ export default function ProductsIndex() {
           ) : null
         }
         renderItem={({ item }) => (
-          <View className="mb-3">
+          <View className="w-[48%] mb-3">
             <ProductGridCard
               product={item}
               currencySymbol={symbol}

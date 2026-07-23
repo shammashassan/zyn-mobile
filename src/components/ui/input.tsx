@@ -1,24 +1,32 @@
-import * as React from 'react';
-import { TextInput, type TextInputProps } from 'react-native';
 import { cn } from '@/lib/utils';
+import { Platform, TextInput } from 'react-native';
 
-export interface InputProps extends TextInputProps {
-  className?: string;
-}
-
-export const Input = React.forwardRef<TextInput, InputProps>(({ className, ...props }, ref) => {
+function Input({ className, style, ...props }: React.ComponentProps<typeof TextInput> & React.RefAttributes<TextInput>) {
   return (
     <TextInput
-      ref={ref}
+      style={props.multiline ? [{ textAlignVertical: 'top' }, style] : style}
       className={cn(
-        'h-12 rounded-input border border-border bg-white px-4 text-base text-neutral-900',
-        'dark:border-border-dark dark:bg-surface-dark dark:text-neutral-50',
-        'placeholder:text-neutral-500',
-        className,
+        'dark:bg-input/30 border-input bg-background text-foreground flex w-full min-w-0 flex-row items-center rounded-md border px-3 text-base leading-5 shadow-sm shadow-black/5',
+        !props.multiline && 'h-10 py-1 sm:h-9',
+        props.multiline && 'py-2.5',
+        props.editable === false &&
+        cn(
+          'opacity-50',
+          Platform.select({ web: 'disabled:pointer-events-none disabled:cursor-not-allowed' })
+        ),
+        Platform.select({
+          web: cn(
+            'placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground outline-none transition-[color,box-shadow] md:text-sm',
+            'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]',
+            'aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive'
+          ),
+          native: 'placeholder:text-muted-foreground/50',
+        }),
+        className
       )}
-      placeholderTextColor="#64748b"
       {...props}
     />
   );
-});
-Input.displayName = 'Input';
+}
+
+export { Input };

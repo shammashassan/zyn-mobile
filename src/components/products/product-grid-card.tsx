@@ -18,13 +18,13 @@ export function ProductGridCard({
   return (
     <Pressable
       onPress={onPress}
-      className="w-[48%] rounded-card border border-border dark:border-border-dark bg-white dark:bg-surface-dark overflow-hidden"
+      className="w-full rounded-card border border-border dark:border-border-dark bg-white dark:bg-surface-dark overflow-hidden shadow-sm shadow-black/5"
     >
-      <View className="h-24 items-center justify-center bg-neutral-100 dark:bg-neutral-700">
+      <View className="h-32 items-center justify-center bg-neutral-100 dark:bg-neutral-800">
         {product.imagePath ? (
-          <Image source={{ uri: product.imagePath }} className="h-24 w-full" resizeMode="cover" />
+          <Image source={{ uri: product.imagePath }} className="h-32 w-full" resizeMode="cover" />
         ) : (
-          <Package size={28} color="#94a3b8" />
+          <Package size={32} color="#94a3b8" />
         )}
       </View>
       <View className="p-3">

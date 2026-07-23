@@ -1,46 +1,72 @@
-import * as React from 'react';
-import { View } from 'react-native';
-import { cva, type VariantProps } from 'class-variance-authority';
+import { TextClassContext } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
-import { Text, TextClassContext } from './text';
+import { Slot } from '@rn-primitives/slot';
+import { cva, type VariantProps } from 'class-variance-authority';
+import { Platform, View } from 'react-native';
 
-const badgeVariants = cva('self-start rounded-full px-2.5 py-1', {
-  variants: {
-    variant: {
-      default: 'bg-neutral-100 dark:bg-neutral-700',
-      success: 'bg-success/15',
-      warning: 'bg-warning/15',
-      danger: 'bg-danger/15',
-      primary: 'bg-primary-light',
+const badgeVariants = cva(
+  cn(
+    'border-border group shrink-0 flex-row items-center justify-center gap-1 overflow-hidden rounded-full border px-2 py-0.5',
+    Platform.select({
+      web: 'focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive w-fit whitespace-nowrap transition-[color,box-shadow] focus-visible:ring-[3px] [&>svg]:pointer-events-none [&>svg]:size-3',
+    })
+  ),
+  {
+    variants: {
+      variant: {
+        default: cn(
+          'bg-primary border-transparent',
+          Platform.select({ web: '[a&]:hover:bg-primary/90' })
+        ),
+        secondary: cn(
+          'bg-secondary border-transparent',
+          Platform.select({ web: '[a&]:hover:bg-secondary/90' })
+        ),
+        destructive: cn(
+          'bg-destructive border-transparent',
+          Platform.select({ web: '[a&]:hover:bg-destructive/90' })
+        ),
+        outline: Platform.select({ web: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground' }),
+        danger: 'bg-red-100 border-transparent dark:bg-red-900/30',
+        warning: 'bg-amber-100 border-transparent dark:bg-amber-900/30',
+        success: 'bg-green-100 border-transparent dark:bg-green-900/30',
+      },
     },
-  },
-  defaultVariants: { variant: 'default' },
-});
+    defaultVariants: {
+      variant: 'default',
+    },
+  }
+);
 
 const badgeTextVariants = cva('text-xs font-medium', {
   variants: {
     variant: {
-      default: 'text-neutral-700 dark:text-neutral-200',
-      success: 'text-success',
-      warning: 'text-warning',
-      danger: 'text-danger',
-      primary: 'text-primary',
+      default: 'text-primary-foreground',
+      secondary: 'text-secondary-foreground',
+      destructive: 'text-white',
+      outline: 'text-foreground',
+      danger: 'text-red-700 dark:text-red-400',
+      warning: 'text-amber-700 dark:text-amber-400',
+      success: 'text-green-700 dark:text-green-400',
     },
   },
-  defaultVariants: { variant: 'default' },
+  defaultVariants: {
+    variant: 'default',
+  },
 });
 
-export interface BadgeProps extends VariantProps<typeof badgeVariants> {
-  children: React.ReactNode;
-  className?: string;
-}
+type BadgeProps = React.ComponentProps<typeof View> & React.RefAttributes<View> & {
+  asChild?: boolean;
+} & VariantProps<typeof badgeVariants>;
 
-export function Badge({ variant, children, className }: BadgeProps) {
+function Badge({ className, variant, asChild, ...props }: BadgeProps) {
+  const Component = asChild ? Slot : View;
   return (
-    <View className={cn(badgeVariants({ variant }), className)}>
-      <TextClassContext.Provider value={badgeTextVariants({ variant })}>
-        <Text>{children}</Text>
-      </TextClassContext.Provider>
-    </View>
+    <TextClassContext.Provider value={badgeTextVariants({ variant })}>
+      <Component className={cn(badgeVariants({ variant }), className)} {...props} />
+    </TextClassContext.Provider>
   );
 }
+
+export { Badge, badgeTextVariants, badgeVariants };
+export type { BadgeProps };

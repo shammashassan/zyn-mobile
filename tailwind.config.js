@@ -13,6 +13,7 @@ module.exports = {
           DEFAULT: '#2563eb',
           light: '#eff6ff',
           dark: '#1d4ed8',
+          foreground: '#ffffff',
         },
         success: '#16a34a',
         warning: '#d97706',

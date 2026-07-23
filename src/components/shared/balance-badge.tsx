@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { Badge } from '@/components/ui/badge';
+import { Text } from '@/components/ui/text';
 import { formatMoney } from '@/lib/currency';
 
 /**
@@ -7,12 +8,12 @@ import { formatMoney } from '@/lib/currency';
  * negative = they owe us. Supplier balance: positive = we owe them.
  */
 export function CustomerBalanceBadge({ balance, symbol }: { balance: number; symbol: string }) {
-  if (balance === 0) return <Badge variant="default">Settled</Badge>;
-  if (balance < 0) return <Badge variant="danger">Owes {formatMoney(Math.abs(balance), symbol)}</Badge>;
-  return <Badge variant="success">Credit {formatMoney(balance, symbol)}</Badge>;
+  if (balance === 0) return <Badge variant="default"><Text>Settled</Text></Badge>;
+  if (balance < 0) return <Badge variant="danger"><Text>Owes {formatMoney(Math.abs(balance), symbol)}</Text></Badge>;
+  return <Badge variant="success"><Text>Credit {formatMoney(balance, symbol)}</Text></Badge>;
 }
 
 export function SupplierBalanceBadge({ balance, symbol }: { balance: number; symbol: string }) {
-  if (balance === 0) return <Badge variant="default">Settled</Badge>;
-  return <Badge variant="warning">We owe {formatMoney(balance, symbol)}</Badge>;
+  if (balance === 0) return <Badge variant="default"><Text>Settled</Text></Badge>;
+  return <Badge variant="warning"><Text>We owe {formatMoney(balance, symbol)}</Text></Badge>;
 }

@@ -19,7 +19,18 @@ interface BusinessInfo {
   currencySymbol: string;
 }
 
+function sanitizeSymbolForPrinter(symbol: string): string {
+  if (!symbol) return 'Rs. ';
+  if (symbol === '₹') return 'Rs. ';
+  // If symbol contains non-ASCII characters outside 0x00-0x7F, fallback to Rs. or ASCII
+  if (/[^\x00-\x7F]/.test(symbol)) {
+    return 'Rs. ';
+  }
+  return symbol.endsWith(' ') ? symbol : `${symbol} `;
+}
+
 async function getBusinessInfo(): Promise<BusinessInfo> {
+  const rawSymbol = (await getSetting(SETTINGS_KEYS.currencySymbol)) || '₹';
   return {
     name: (await getSetting(SETTINGS_KEYS.businessName)) || 'My Shop',
     address: await getSetting(SETTINGS_KEYS.address),
@@ -27,7 +38,7 @@ async function getBusinessInfo(): Promise<BusinessInfo> {
     taxLabel: await getSetting(SETTINGS_KEYS.taxLabel),
     taxNumber: await getSetting(SETTINGS_KEYS.taxNumber),
     receiptFooter: (await getSetting(SETTINGS_KEYS.receiptFooter)) || 'Thank you! Visit again.',
-    currencySymbol: (await getSetting(SETTINGS_KEYS.currencySymbol)) || '₹',
+    currencySymbol: sanitizeSymbolForPrinter(rawSymbol),
   };
 }
 

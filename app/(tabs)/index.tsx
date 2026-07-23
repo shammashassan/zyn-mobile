@@ -126,8 +126,8 @@ export default function DashboardScreen() {
         </View>
 
         <Text className="text-lg font-semibold mb-3">Recent Activity</Text>
-        <Card className="mb-6">
-          {activity.isLoading && <Text className="text-neutral-500">Loading…</Text>}
+        <Card className="mb-6 p-4 md:p-5 gap-0 py-2">
+          {activity.isLoading && <Text className="text-neutral-500 py-2">Loading…</Text>}
           {activity.data?.length === 0 && (
             <Text className="text-neutral-500 text-center py-4">No activity yet — record your first sale!</Text>
           )}
@@ -140,11 +140,11 @@ export default function DashboardScreen() {
                   : 'flex-row items-center justify-between py-3'
               }
             >
-              <View className="flex-1">
+              <View className="flex-1 pr-2">
                 <Text className="font-medium" numberOfLines={1}>
                   {item.label}
                 </Text>
-                <Text className="text-xs text-neutral-500">
+                <Text className="text-xs text-neutral-500 mt-0.5">
                   {formatDistanceToNow(item.timestamp, { addSuffix: true })}
                 </Text>
               </View>
@@ -159,7 +159,7 @@ export default function DashboardScreen() {
         {(lowStock.data?.length ?? 0) > 0 && (
           <>
             <Text className="text-lg font-semibold mb-3">Low Stock Alerts</Text>
-            <Card>
+            <Card className="mb-6 p-4 md:p-5 gap-0 py-2">
               {lowStock.data?.map((p, idx) => (
                 <Pressable
                   key={p.id}
@@ -170,7 +170,7 @@ export default function DashboardScreen() {
                       : 'flex-row items-center justify-between py-3'
                   }
                 >
-                  <View className="flex-row items-center gap-2 flex-1">
+                  <View className="flex-row items-center gap-2 flex-1 pr-2">
                     <AlertTriangle size={16} color="#d97706" />
                     <Text numberOfLines={1}>{p.name}</Text>
                   </View>
@@ -197,9 +197,9 @@ function QuickAction({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} className="flex-1 items-center rounded-card bg-primary-light py-4">
+    <Pressable onPress={onPress} className="flex-1 items-center rounded-card bg-primary-light dark:bg-neutral-800 border border-primary/10 dark:border-border-dark py-4">
       {icon}
-      <Text className="text-primary text-xs font-medium mt-1">{label}</Text>
+      <Text className="text-primary dark:text-blue-400 text-xs font-semibold mt-1.5">{label}</Text>
     </Pressable>
   );
 }

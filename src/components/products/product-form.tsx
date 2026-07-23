@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useState } from 'react';
-import { View, Pressable, Image, ScrollView } from 'react-native';
+import { View, Pressable, Image, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Camera, ScanLine } from 'lucide-react-native';
@@ -116,11 +116,15 @@ export function ProductForm({
   }
 
   return (
-    <View className="flex-1">
-      <ScrollView className="flex-1 px-4" keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
+      className="flex-1"
+    >
+      <ScrollView className="flex-1 px-4" contentContainerClassName="pb-12" keyboardShouldPersistTaps="handled">
         <Pressable
           onPress={pickImage}
-          className="self-center mb-6 h-28 w-28 items-center justify-center rounded-card bg-neutral-100 dark:bg-neutral-700 border border-dashed border-neutral-300"
+          className="self-center mb-6 h-28 w-28 items-center justify-center rounded-card bg-neutral-100 dark:bg-neutral-800 border border-dashed border-neutral-300 dark:border-neutral-700"
         >
           {values.imagePath ? (
             <Image source={{ uri: values.imagePath }} className="h-28 w-28 rounded-card" />
@@ -129,10 +133,10 @@ export function ProductForm({
           )}
         </Pressable>
 
-        <Text className="text-sm font-medium mb-2 text-neutral-700">Name *</Text>
+        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Name *</Text>
         <Input value={values.name} onChangeText={(v) => set('name', v)} placeholder="Product name" className="mb-4" />
 
-        <Text className="text-sm font-medium mb-2 text-neutral-700">Category</Text>
+        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Category</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-4">
           <View className="flex-row gap-2">
             {(categories ?? []).map((c) => (
@@ -140,30 +144,32 @@ export function ProductForm({
                 key={c.id}
                 onPress={() => set('categoryId', c.id)}
                 className={cn(
-                  'rounded-full border px-3 py-2',
-                  values.categoryId === c.id ? 'border-primary bg-primary-light' : 'border-border',
+                  'rounded-full border px-3.5 py-2',
+                  values.categoryId === c.id
+                    ? 'border-primary bg-primary'
+                    : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark',
                 )}
               >
-                <Text className={values.categoryId === c.id ? 'text-primary font-semibold' : ''}>{c.name}</Text>
+                <Text className={values.categoryId === c.id ? 'text-white font-semibold' : 'text-neutral-700 dark:text-neutral-300'}>{c.name}</Text>
               </Pressable>
             ))}
             <Pressable
               onPress={() => setShowNewCategory((s) => !s)}
-              className="rounded-full border border-dashed border-primary px-3 py-2"
+              className="rounded-full border border-dashed border-primary px-3.5 py-2 bg-primary-light/40 dark:bg-primary-light/10"
             >
-              <Text className="text-primary">+ New</Text>
+              <Text className="text-primary font-medium">+ New</Text>
             </Pressable>
           </View>
         </ScrollView>
         {showNewCategory && (
-          <View className="flex-row gap-2 mb-4">
+          <View className="flex-row items-center gap-2 mb-4">
             <Input
               value={newCategoryName}
               onChangeText={setNewCategoryName}
               placeholder="Category name"
               className="flex-1"
             />
-            <Button size="sm" onPress={addCategory} loading={createCategory.isPending}>
+            <Button className="h-10 sm:h-9 px-4" onPress={addCategory} loading={createCategory.isPending}>
               <Text>Add</Text>
             </Button>
           </View>
@@ -171,7 +177,7 @@ export function ProductForm({
 
         <View className="flex-row gap-3 mb-4">
           <View className="flex-1">
-            <Text className="text-sm font-medium mb-2 text-neutral-700">SKU</Text>
+            <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">SKU</Text>
             <Input
               value={values.sku}
               onChangeText={(v) => set('sku', v)}
@@ -179,7 +185,7 @@ export function ProductForm({
             />
           </View>
           <View className="flex-1">
-            <Text className="text-sm font-medium mb-2 text-neutral-700">Barcode</Text>
+            <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Barcode</Text>
             <View className="flex-row items-center gap-2">
               <Input
                 value={values.barcode}
@@ -189,15 +195,15 @@ export function ProductForm({
               />
               <Pressable
                 onPress={() => setShowScanner(true)}
-                className="h-12 w-12 items-center justify-center rounded-input bg-primary-light"
+                className="h-10 w-10 items-center justify-center rounded-input bg-primary-light dark:bg-neutral-800 border border-primary/20"
               >
-                <ScanLine size={16} color="#2563eb" />
+                <ScanLine size={18} color="#2563eb" />
               </Pressable>
             </View>
           </View>
         </View>
 
-        <Text className="text-sm font-medium mb-2 text-neutral-700">Unit</Text>
+        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Unit</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-4">
           <View className="flex-row gap-2">
             {UNITS.map((u) => (
@@ -205,11 +211,13 @@ export function ProductForm({
                 key={u}
                 onPress={() => set('unit', u)}
                 className={cn(
-                  'rounded-full border px-3 py-2 capitalize',
-                  values.unit === u ? 'border-primary bg-primary-light' : 'border-border',
+                  'rounded-full border px-3.5 py-2 capitalize',
+                  values.unit === u
+                    ? 'border-primary bg-primary'
+                    : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark',
                 )}
               >
-                <Text className={values.unit === u ? 'text-primary font-semibold' : ''}>{u}</Text>
+                <Text className={values.unit === u ? 'text-white font-semibold' : 'text-neutral-700 dark:text-neutral-300'}>{u}</Text>
               </Pressable>
             ))}
           </View>
@@ -217,7 +225,7 @@ export function ProductForm({
 
         <View className="flex-row gap-3 mb-1">
           <View className="flex-1">
-            <Text className="text-sm font-medium mb-2 text-neutral-700">Cost Price *</Text>
+            <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Cost Price *</Text>
             <Input
               value={values.costPrice}
               onChangeText={(v) => set('costPrice', v)}
@@ -226,7 +234,7 @@ export function ProductForm({
             />
           </View>
           <View className="flex-1">
-            <Text className="text-sm font-medium mb-2 text-neutral-700">Selling Price *</Text>
+            <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Selling Price *</Text>
             <Input
               value={values.sellingPrice}
               onChangeText={(v) => set('sellingPrice', v)}
@@ -244,7 +252,7 @@ export function ProductForm({
         <View className="flex-row gap-3 mb-4">
           {!isEdit && (
             <View className="flex-1">
-              <Text className="text-sm font-medium mb-2 text-neutral-700">Opening Stock</Text>
+              <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Opening Stock</Text>
               <Input
                 value={values.stockQuantity}
                 onChangeText={(v) => set('stockQuantity', v)}
@@ -254,7 +262,7 @@ export function ProductForm({
             </View>
           )}
           <View className="flex-1">
-            <Text className="text-sm font-medium mb-2 text-neutral-700">Low Stock Alert</Text>
+            <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Low Stock Alert</Text>
             <Input
               value={values.lowStockAlert}
               onChangeText={(v) => set('lowStockAlert', v)}
@@ -270,20 +278,20 @@ export function ProductForm({
           </Text>
         )}
 
-        <Text className="text-sm font-medium mb-2 text-neutral-700">Description (optional)</Text>
+        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Description (optional)</Text>
         <Input
           value={values.description}
           onChangeText={(v) => set('description', v)}
           placeholder="Notes about this product"
           multiline
           numberOfLines={3}
-          className="h-20 py-3 mb-6"
+          className="h-20 py-2.5 mb-6"
         />
 
         {error && <Text className="text-danger text-sm mb-4">{error}</Text>}
       </ScrollView>
 
-      <View className="px-4 pb-6 pt-3">
+      <View className="px-4 pb-6 pt-3 border-t border-border dark:border-border-dark bg-background dark:bg-background-dark">
         <Button onPress={handleSubmit} loading={submitting}>
           <Text>{submitLabel}</Text>
         </Button>
@@ -294,6 +302,6 @@ export function ProductForm({
         onClose={() => setShowScanner(false)}
         onScanned={(code) => set('barcode', code)}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }

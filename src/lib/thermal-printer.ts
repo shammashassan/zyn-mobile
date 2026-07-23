@@ -26,10 +26,48 @@ export type PaperWidthMm = 58 | 80;
 
 /** Scans for both paired and nearby (Classic + BLE) Bluetooth printers. */
 export async function scanForPrinters(): Promise<DiscoveredPrinter[]> {
-  const { paired, found } = await ThermalPrinter.scanDevices();
-  const toDiscovered = (list: ThermalPrinter.BluetoothDevice[], isPaired: boolean): DiscoveredPrinter[] =>
-    list.map((d) => ({ address: d.address, name: d.name || d.address, paired: isPaired }));
-  return [...toDiscovered(paired ?? [], true), ...toDiscovered(found ?? [], false)];
+  const deviceMap = new Map<string, DiscoveredPrinter>();
+
+  const addDevice = (d: any, isPaired: boolean) => {
+    if (!d || !d.address) return;
+    const addr = d.address;
+    deviceMap.set(addr, { address: addr, name: d.name || addr, paired: isPaired });
+  };
+
+  const subPaired = ThermalPrinter.addDiscoveryEventListener('EVENT_DEVICE_ALREADY_PAIRED', (data) => {
+    try {
+      if (data?.devices) {
+        const parsed = typeof data.devices === 'string' ? JSON.parse(data.devices) : data.devices;
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        list.forEach((item) => addDevice(item, true));
+      }
+    } catch {}
+  });
+
+  const subFound = ThermalPrinter.addDiscoveryEventListener('EVENT_DEVICE_FOUND', (data) => {
+    try {
+      if (data?.device) {
+        const parsed = typeof data.device === 'string' ? JSON.parse(data.device) : data.device;
+        addDevice(parsed, false);
+      }
+    } catch {}
+  });
+
+  try {
+    const initial = await ThermalPrinter.scanDevices();
+    initial?.paired?.forEach((d) => addDevice(d, true));
+    initial?.found?.forEach((d) => addDevice(d, false));
+  } catch {}
+
+  // Wait 3 seconds for asynchronous native Bluetooth discovery events
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+
+  try {
+    subPaired.remove();
+    subFound.remove();
+  } catch {}
+
+  return Array.from(deviceMap.values());
 }
 
 /** Prints one receipt document to one printer address. Throws on failure. */
@@ -38,11 +76,19 @@ export async function printDocument(
   content: ReceiptNode[],
   paperWidthMm: PaperWidthMm = 58,
 ): Promise<void> {
-  const result = await ThermalPrinter.printReceipt({
-    printers: [{ address, options: { paperWidthMm } }],
-    documents: [content],
-  });
-  if (!result?.success) {
-    throw new Error('Printer did not confirm the job completed');
+  let targetAddress = address.trim();
+  if (!targetAddress.startsWith('bt:') && !targetAddress.startsWith('ble:')) {
+    targetAddress = `bt:${targetAddress}`;
+  }
+
+  try {
+    const result = await ThermalPrinter.printReceipt({
+      printers: [{ address: targetAddress, options: { paperWidthMm } }],
+      documents: [content],
+    });
+    console.log('[ThermalPrinter] printReceipt result:', JSON.stringify(result));
+  } catch (err: any) {
+    console.error('[ThermalPrinter] printReceipt error:', err);
+    throw new Error(err?.message || 'Could not send document to printer');
   }
 }

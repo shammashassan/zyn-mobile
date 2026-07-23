@@ -6,6 +6,7 @@ import { X, ChevronLeft, Printer, CheckCircle2, AlertCircle } from 'lucide-react
 import { Screen, ScrollScreen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
+
 import { Input } from '@/components/ui/input';
 import { ProductPicker } from '@/components/pos/product-picker';
 import { CartLine } from '@/components/pos/cart-line';
@@ -127,7 +128,7 @@ export default function NewWalkinSale() {
   if (step === 'checkout') {
     return (
       <Screen>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0} className="flex-1">
           <View className="flex-row items-center px-4 pt-2 pb-2">
             <Pressable onPress={() => setStep('cart')} className="p-2 -ml-2">
               <ChevronLeft size={22} color="#0f172a" />
@@ -139,7 +140,7 @@ export default function NewWalkinSale() {
             <Text className="text-neutral-500 text-center">TOTAL</Text>
             <Text className="text-4xl font-bold text-center mb-8">{formatMoney(total, symbol)}</Text>
 
-            <Text className="text-sm font-medium mb-2 text-neutral-700">Payment</Text>
+            <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Payment</Text>
             <View className="flex-row gap-2 mb-6">
               {(['cash', 'card', 'transfer'] as PaymentMethod[]).map((m) => (
                 <Pressable
@@ -148,11 +149,11 @@ export default function NewWalkinSale() {
                   className={cn(
                     'flex-1 items-center rounded-btn border py-3 capitalize',
                     paymentMethod === m
-                      ? 'border-primary bg-primary-light'
-                      : 'border-border dark:border-border-dark',
+                      ? 'border-primary bg-primary'
+                      : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark',
                   )}
                 >
-                  <Text className={paymentMethod === m ? 'text-primary font-semibold' : ''}>{m}</Text>
+                  <Text className={paymentMethod === m ? 'text-white font-semibold' : 'text-neutral-700 dark:text-neutral-300'}>{m}</Text>
                 </Pressable>
               ))}
             </View>
