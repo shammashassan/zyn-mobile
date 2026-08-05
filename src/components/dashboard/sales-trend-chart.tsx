@@ -1,27 +1,54 @@
 import * as React from 'react';
 import { useState } from 'react';
-import { View, Pressable } from 'react-native';
-import { BarChart } from 'react-native-gifted-charts';
+import { View, TouchableOpacity, StyleSheet, Text } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { Card } from '@/components/ui/card';
-import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 import type { DayTrendPoint } from '@/repositories/dashboard.repo';
 import { formatMoneyCompact } from '@/lib/currency';
+import { useTranslation } from '@/lib/i18n';
+// Import chart via a plain JS module that bypasses NativeWind's JSX transform.
+// This prevents react-native-css-interop from wrapping gifted-charts' internal
+// Pressable/TouchableOpacity — which caused "Couldn't find a navigation context"
+// errors on re-renders triggered by state changes in this component.
+import { BarChartWrapper } from './bar-chart-wrapper';
 
 type Metric = 'revenue' | 'profit' | 'expenses';
 
-const METRIC_LABEL: Record<Metric, string> = {
-  revenue: 'Revenue',
-  profit: 'Profit',
-  expenses: 'Expenses',
-};
-
 const METRIC_COLOR: Record<Metric, string> = {
-  revenue: '#2563eb',
+  revenue: '#059669',
   profit: '#16a34a',
   expenses: '#dc2626',
 };
+
+const styles = StyleSheet.create({
+  tabActive: {
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  tabInactive: {
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  tooltipContainer: {
+    backgroundColor: '#171717',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginTop: -32,
+  },
+  tooltipText: {
+    color: '#ffffff',
+    fontSize: 12,
+  },
+});
 
 export function SalesTrendChart({
   data,
@@ -30,9 +57,16 @@ export function SalesTrendChart({
   data: DayTrendPoint[];
   currencySymbol: string;
 }) {
+  const { t } = useTranslation();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const [metric, setMetric] = useState<Metric>('revenue');
+
+  const metricLabel: Record<Metric, string> = {
+    revenue: t('dashboard.revenue'),
+    profit: t('dashboard.profit'),
+    expenses: t('dashboard.expenses'),
+  };
 
   const barData = data.map((point) => ({
     value: Math.max(0, point[metric]),
@@ -43,25 +77,48 @@ export function SalesTrendChart({
   const max = Math.max(...barData.map((b) => b.value), 1);
 
   return (
-    <Card className="overflow-hidden">
-      <View className="flex-row items-center justify-between mb-3">
-        <Text className="text-lg font-semibold text-neutral-900 dark:text-neutral-50">7-Day Trend</Text>
-        <View className="flex-row rounded-full bg-neutral-100 dark:bg-neutral-800 p-1">
+    <Card className="overflow-hidden p-4">
+      <View className="flex-col gap-2 mb-3">
+        <Text className="text-base font-bold text-foreground" numberOfLines={1}>
+          {t('dashboard.sevenDayTrend')}
+        </Text>
+        <View className="flex-row flex-wrap rounded-2xl bg-muted p-1 self-start">
           {(['revenue', 'profit', 'expenses'] as Metric[]).map((m) => (
-            <Pressable
+            <TouchableOpacity
               key={m}
+              activeOpacity={0.7}
               onPress={() => setMetric(m)}
-              className={cn('rounded-full px-3 py-1', metric === m && 'bg-white dark:bg-surface-dark')}
+              // No className — using StyleSheet to avoid NativeWind's cssInterop
+              // wrapping this TouchableOpacity (which triggers useNavigation internally)
+              style={[
+                metric === m ? styles.tabActive : styles.tabInactive,
+                metric === m
+                  ? { backgroundColor: isDark ? '#1e293b' : '#ffffff' }
+                  : { backgroundColor: 'transparent' },
+              ]}
             >
-              <Text className={cn('text-xs', metric === m ? 'font-semibold text-primary dark:text-blue-400' : 'text-neutral-600 dark:text-neutral-300')}>
-                {METRIC_LABEL[m]}
+              <Text
+                style={[
+                  { fontSize: 12, lineHeight: 16 },
+                  metric === m
+                    ? { fontWeight: '700', color: isDark ? '#34d399' : '#059669' }
+                    : { color: isDark ? '#d4d4d8' : '#52525b' }
+                ]}
+              >
+                {metricLabel[m]}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
           ))}
         </View>
       </View>
-      <View className="overflow-hidden">
-        <BarChart
+      <View className="overflow-hidden pt-2">
+        {/*
+         * BarChartWrapper is a plain-JS module that avoids NativeWind's jsxImportSource.
+         * This means the chart's internal TouchableOpacity / Pressable components are
+         * NOT wrapped by cssInterop, preventing the navigation context crash.
+         * The renderTooltip function also returns plain RN views (no className) for the same reason.
+         */}
+        <BarChartWrapper
           data={barData}
           height={160}
           barWidth={20}
@@ -79,8 +136,12 @@ export function SalesTrendChart({
           yAxisTextStyle={{ color: isDark ? '#cbd5e1' : '#64748b', fontSize: 10 }}
           xAxisLabelTextStyle={{ color: isDark ? '#cbd5e1' : '#64748b', fontSize: 10 }}
           renderTooltip={(item: { value: number }) => (
-            <View className="bg-neutral-900 rounded-md px-2 py-1 -mt-8">
-              <Text className="text-white text-xs">{formatMoneyCompact(item.value, currencySymbol)}</Text>
+            // Plain StyleSheet styles — no className — to avoid NativeWind interop
+            // on components rendered inside the chart's internal tree
+            <View style={styles.tooltipContainer}>
+              <Text style={styles.tooltipText}>
+                {formatMoneyCompact(item.value, currencySymbol)}
+              </Text>
             </View>
           )}
         />

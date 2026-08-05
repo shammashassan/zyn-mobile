@@ -6,10 +6,7 @@ function Card({ className, ...props }: React.ComponentProps<typeof View> & React
   return (
     <TextClassContext.Provider value="text-card-foreground">
       <View
-        className={cn(
-          'bg-white dark:bg-surface-dark border-border dark:border-border-dark flex flex-col p-4 sm:p-5 gap-3 rounded-card border shadow-sm shadow-black/5',
-          className
-        )}
+        className={cn( 'bg-card border-border flex flex-col p-4 sm:p-5 gap-3 rounded-card border shadow-sm shadow-black/5', className )}
         {...props}
       />
     </TextClassContext.Provider>

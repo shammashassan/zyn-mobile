@@ -1,8 +1,6 @@
 import * as React from 'react';
-import { useState } from 'react';
-import { View, Pressable } from 'react-native';
+import { View, Pressable, ScrollView } from 'react-native';
 import { router } from 'expo-router';
-import { useColorScheme } from 'nativewind';
 import {
   ShoppingCart,
   Users,
@@ -11,83 +9,143 @@ import {
   UserCog,
   BarChart3,
   Settings as SettingsIcon,
+  ChevronRight,
+  Truck,
+  Handshake,
+  Landmark,
+  SlidersHorizontal,
 } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
-import { AlertModal } from '@/components/shared/alert-modal';
+import { Card } from '@/components/ui/card';
+import { Icon } from '@/components/ui/icon';
+import { PageHeader } from '@/components/shared/page-header';
+import { useTranslation, type TranslationKey } from '@/lib/i18n';
 
-const LIVE_MODULES = [
-  { key: 'purchases', label: 'Purchases', icon: ShoppingCart, href: '/more/purchases' as const },
-  { key: 'customers', label: 'Customers', icon: Users, href: '/more/customers' as const },
-  { key: 'suppliers', label: 'Suppliers', icon: Factory, href: '/more/suppliers' as const },
-  { key: 'expenses', label: 'Expenses', icon: Receipt, href: '/more/expenses' as const },
-  { key: 'salary', label: 'Salary', icon: UserCog, href: '/more/salary' as const },
-  { key: 'reports', label: 'Reports', icon: BarChart3, href: '/more/reports' as const },
+const ICON_MAP = {
+  purchases: ShoppingCart,
+  customers: Users,
+  suppliers: Factory,
+  expenses: Receipt,
+  salary: UserCog,
+  reports: BarChart3,
+  settings: SettingsIcon,
+};
+
+const SECTION_ICON_MAP: Record<string, typeof Truck> = {
+  'operations': Truck,
+  'relationships': Handshake,
+  'financeAndTeam': Landmark,
+  'system': SlidersHorizontal,
+};
+
+type MoreItemConfig = {
+  key: string;
+  labelKey: TranslationKey;
+  subKey: TranslationKey;
+  href: string;
+};
+
+type MoreGroupConfig = {
+  groupKey: string;
+  titleKey: TranslationKey;
+  items: MoreItemConfig[];
+};
+
+const MORE_GROUPS: MoreGroupConfig[] = [
+  {
+    groupKey: 'operations',
+    titleKey: 'more.operations',
+    items: [
+      { key: 'purchases', labelKey: 'more.purchases', subKey: 'more.purchasesSub', href: '/more/purchases' },
+    ],
+  },
+  {
+    groupKey: 'relationships',
+    titleKey: 'more.relationships',
+    items: [
+      { key: 'customers', labelKey: 'more.customers', subKey: 'more.customersSub', href: '/more/customers' },
+      { key: 'suppliers', labelKey: 'more.suppliers', subKey: 'more.suppliersSub', href: '/more/suppliers' },
+    ],
+  },
+  {
+    groupKey: 'financeAndTeam',
+    titleKey: 'more.financeAndTeam',
+    items: [
+      { key: 'expenses', labelKey: 'more.expenses', subKey: 'more.expensesSub', href: '/more/expenses' },
+      { key: 'salary', labelKey: 'more.salary', subKey: 'more.salarySub', href: '/more/salary' },
+      { key: 'reports', labelKey: 'more.reports', subKey: 'more.reportsSub', href: '/more/reports' },
+    ],
+  },
+  {
+    groupKey: 'system',
+    titleKey: 'more.system',
+    items: [
+      { key: 'settings', labelKey: 'more.settings', subKey: 'more.settingsSub', href: '/settings' },
+    ],
+  },
 ];
 
-const UPCOMING_MODULES: { key: string; label: string; icon: typeof ShoppingCart; phase: number }[] = [];
-
 export default function MoreIndex() {
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
-  const [upcomingInfo, setUpcomingInfo] = useState<{ title: string; message: string } | null>(null);
-
-  const iconColor = isDark ? '#60a5fa' : '#2563eb';
+  const { t } = useTranslation();
 
   return (
     <Screen>
-      <View className="px-4 pt-4 pb-2">
-        <Text className="text-2xl font-bold">More</Text>
-      </View>
+      <PageHeader
+        title={t('more.moreAndTools')}
+        subtitle={t('more.subtitle')}
+      />
 
-      <View className="flex-row flex-wrap gap-3 px-4">
-        {LIVE_MODULES.map((m) => (
-          <Pressable
-            key={m.key}
-            onPress={() => router.push(m.href)}
-            className="w-[47%] items-center rounded-card border border-border dark:border-border-dark bg-white dark:bg-surface-dark py-6 shadow-sm shadow-black/5"
-          >
-            <m.icon size={24} color={iconColor} />
-            <Text className="mt-2 font-medium">{m.label}</Text>
-          </Pressable>
+      <ScrollView className="flex-1" contentContainerClassName="px-4 py-3 pb-28">
+        {MORE_GROUPS.map((group) => (
+          <View key={group.groupKey} className="mb-6">
+            <View className="flex-row items-center gap-1.5 mb-2.5 px-1">
+              {(() => {
+                const SectionIcon = SECTION_ICON_MAP[group.groupKey] ?? Truck;
+                return <Icon as={SectionIcon} size={13} className="text-primary" />;
+              })()}
+              <Text className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+                {t(group.titleKey as any)}
+              </Text>
+            </View>
+
+            <View className="gap-3">
+              {group.items.map((item) => {
+                const IconComp = ICON_MAP[item.key as keyof typeof ICON_MAP] || ShoppingCart;
+                const label = t(item.labelKey);
+                const subtitle = t(item.subKey);
+
+                return (
+                  <Pressable
+                    key={item.key}
+                    onPress={() => router.push(item.href as any)}
+                    className="active:opacity-95"
+                    accessibilityLabel={`Navigate to ${label}`}
+                  >
+                    <Card className="p-4 rounded-card bg-card border border-border flex-row items-center justify-between shadow-sm">
+                      <View className="flex-row items-center gap-3.5 flex-1">
+                        <View className="h-11 w-11 rounded-2xl bg-primary/10 items-center justify-center border border-primary/20">
+                          <Icon as={IconComp} size={22} className="text-primary" />
+                        </View>
+                        <View className="flex-1">
+                          <Text className="font-bold text-base text-foreground">
+                            {label}
+                          </Text>
+                          <Text className="text-xs text-muted-foreground mt-0.5" numberOfLines={1}>
+                            {subtitle}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <Icon as={ChevronRight} size={18} className="text-muted-foreground ml-2" />
+                    </Card>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
         ))}
-
-        {UPCOMING_MODULES.map((m) => (
-          <Pressable
-            key={m.key}
-            onPress={() =>
-              setUpcomingInfo({
-                title: m.label,
-                message: `${m.label} arrives in Phase ${m.phase} of the build.`,
-              })
-            }
-            className="w-[47%] items-center rounded-card border border-border dark:border-border-dark bg-white dark:bg-surface-dark py-6 opacity-60 shadow-sm shadow-black/5"
-          >
-            <m.icon size={24} color="#64748b" />
-            <Text className="mt-2 font-medium">{m.label}</Text>
-            <Text className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Phase {m.phase}</Text>
-          </Pressable>
-        ))}
-
-        <Pressable
-          onPress={() => router.push('/settings')}
-          className="w-[47%] items-center rounded-card border border-primary/30 dark:border-primary/40 bg-primary-light dark:bg-surface-dark py-6 shadow-sm shadow-black/5"
-        >
-          <SettingsIcon size={24} color={iconColor} />
-          <Text className="mt-2 font-medium text-primary dark:text-blue-400">Settings</Text>
-        </Pressable>
-      </View>
-
-      {upcomingInfo && (
-        <AlertModal
-          visible={!!upcomingInfo}
-          title={upcomingInfo.title}
-          message={upcomingInfo.message}
-          type="info"
-          confirmText="OK"
-          onConfirm={() => setUpcomingInfo(null)}
-        />
-      )}
+      </ScrollView>
     </Screen>
   );
 }

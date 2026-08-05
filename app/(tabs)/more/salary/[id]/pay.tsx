@@ -1,164 +1,388 @@
 import * as React from 'react';
 import { useState } from 'react';
-import { View, Pressable, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Pressable, ScrollView } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
-import { X, CheckCircle2 } from 'lucide-react-native';
+import {
+  ChevronLeft,
+  Wallet,
+  CheckCircle2,
+  Plus,
+  Minus,
+  FileText,
+  Printer,
+} from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-
+import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Icon } from '@/components/ui/icon';
 import { PrintActionSheet } from '@/components/shared/print-action-sheet';
-import { useEmployee, usePaySalary, useSalaryPayment } from '@/hooks/useEmployees';
-import { usePrintPaySlip, useSharePaySlipPDF } from '@/hooks/usePrinting';
+import { useEmployee, usePaySalary } from '@/hooks/useEmployees';
 import { useSettings } from '@/hooks/useSettings';
+import { useFormBackHandler } from '@/hooks/useFormBackHandler';
+import { useTranslation } from '@/lib/i18n';
 import { formatMoney } from '@/lib/currency';
+import { formatSalaryTypeBadgeText } from '@/components/salary/salary-summary';
 import { format } from 'date-fns';
-import { cn } from '@/lib/utils';
+import { PrinterService, type SalaryPaymentWithEmployee } from '@/services/printer.service';
+import { generatePaySlipPDF, sharePDF, viewPDF } from '@/services/pdf.service';
+import { PageHeader } from '@/components/shared/page-header';
 
-const METHODS = ['cash', 'card', 'transfer'] as const;
+const PAYMENT_METHODS = ['cash', 'bank', 'cheque'] as const;
 
 export default function PaySalary() {
+  const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: employee } = useEmployee(id);
+  const { data: employee, isLoading } = useEmployee(id);
   const { data: settings } = useSettings();
   const symbol = settings?.currency_symbol ?? '₹';
-
-  const [bonus, setBonus] = useState('0');
-  const [deduction, setDeduction] = useState('0');
-  const [method, setMethod] = useState<(typeof METHODS)[number]>('cash');
-  const [paidId, setPaidId] = useState<string | null>(null);
-  const [showPrintSheet, setShowPrintSheet] = useState(false);
+  useFormBackHandler(`/more/salary/${id}`);
 
   const paySalary = usePaySalary();
-  const { data: paidPayment } = useSalaryPayment(paidId ?? undefined);
-  const printSlip = usePrintPaySlip();
-  const sharePdf = useSharePaySlipPDF();
 
-  if (!employee) {
+  const [periodLabel, setPeriodLabel] = useState(format(new Date(), 'MMMM yyyy'));
+  const [bonuses, setBonuses] = useState('0');
+  const [deductions, setDeductions] = useState('0');
+  const [paymentMethod, setPaymentMethod] = useState<(typeof PAYMENT_METHODS)[number]>('bank');
+  const [notes, setNotes] = useState('');
+  const [success, setSuccess] = useState(false);
+
+  // Print sheet state
+  const [showPrintSheet, setShowPrintSheet] = useState(false);
+  const [paidRecord, setPaidRecord] = useState<{
+    id: string;
+    netSalary: number;
+    baseSalary: number;
+    allowances: number;
+    deductions: number;
+    periodLabel: string;
+    paymentDate: number;
+    paymentMethod: string;
+    notes?: string | null;
+  } | null>(null);
+
+  const base = employee?.baseSalary ?? 0;
+  const bon = parseFloat(bonuses) || 0;
+  const ded = parseFloat(deductions) || 0;
+  const netSalary = Math.max(0, base + bon - ded);
+
+  if (isLoading || !employee) {
     return (
       <Screen>
-        <Text className="text-neutral-500 text-center mt-10">Loading…</Text>
+        <Text className="text-muted-foreground text-center mt-10">
+          {t('salary.loadingDetails')}
+        </Text>
       </Screen>
     );
   }
 
-  const bonusValue = parseFloat(bonus) || 0;
-  const deductionValue = parseFloat(deduction) || 0;
-  const net = employee.baseSalary + bonusValue - deductionValue;
-
-  async function submit() {
-    const now = new Date();
-    const periodLabel = format(now, 'MMMM yyyy');
-    const periodStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-    const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).getTime();
-
-    const payment = await paySalary.mutateAsync({
+  async function handlePay() {
+    const record = await paySalary.mutateAsync({
       employeeId: employee!.id,
-      periodLabel,
-      periodStart,
-      periodEnd,
-      baseSalary: employee!.baseSalary,
-      bonuses: bonusValue,
-      deductions: deductionValue,
-      paymentMethod: method,
+      periodLabel: periodLabel.trim(),
+      periodStart: Date.now(),
+      periodEnd: Date.now(),
+      baseSalary: base,
+      bonuses: bon,
+      deductions: ded,
+      paymentMethod,
+      notes: notes.trim() || undefined,
     });
-    setPaidId(payment.id);
-    setShowPrintSheet(true);
+
+    setPaidRecord({
+      id: record.id,
+      netSalary,
+      baseSalary: base,
+      allowances: bon,
+      deductions: ded,
+      periodLabel: periodLabel.trim(),
+      paymentDate: Date.now(),
+      paymentMethod,
+      notes: notes.trim() || null,
+    });
+
+    setSuccess(true);
   }
 
-  const paymentWithEmployee = paidPayment && employee ? { ...paidPayment, employee } : null;
-
-  if (paidId && paymentWithEmployee) {
+  if (success) {
     return (
       <Screen>
-        <View className="flex-1 items-center justify-center px-6">
-          <CheckCircle2 size={64} color="#16a34a" />
-          <Text className="text-2xl font-bold mt-4">Salary Paid</Text>
-          <Text className="text-neutral-500 mt-1">{paymentWithEmployee.periodLabel}</Text>
-          <Text className="text-3xl font-bold mt-4">{formatMoney(paymentWithEmployee.netSalary, symbol)}</Text>
+        <View className="flex-1 items-center justify-center p-6">
+          <View className="h-20 w-20 rounded-full bg-primary/10 items-center justify-center mb-4">
+            <Icon as={CheckCircle2} size={48} className="text-primary" />
+          </View>
+          <Text className="text-2xl font-black text-foreground text-center mb-1">
+            {t('salary.disbursedTitle')}
+          </Text>
+          <Text className="text-sm text-muted-foreground text-center mb-6 max-w-[280px]">
+            {t('salary.disbursedSub', { name: employee.name, period: periodLabel })}
+          </Text>
 
-          <View className="flex-row gap-3 mt-10 w-full">
-            <Button variant="outline" className="flex-1" onPress={() => router.replace(`/more/salary/${employee.id}`)}>
-              <Text>Done</Text>
+          <Card className="w-full p-4 rounded-card bg-card border border-border mb-6">
+            <View className="flex-row items-center justify-between mb-2 pb-2 border-b border-border">
+              <Text className="text-xs text-muted-foreground">{t('salary.netSalaryAmount')}</Text>
+              <Text className="text-lg font-black text-primary">
+                {formatMoney(netSalary, symbol)}
+              </Text>
+            </View>
+            <View className="flex-row items-center justify-between">
+              <Text className="text-xs text-muted-foreground">{t('expenses.paymentMethod')}</Text>
+
+              <Text className="text-xs font-bold text-foreground capitalize">
+                {paymentMethod === 'cash' ? t('sales.cash') : paymentMethod === 'bank' ? t('salary.bankTransfer') : t('salary.cheque')}
+              </Text>
+            </View>
+          </Card>
+
+          {/* Action Buttons: Print / Share + Done */}
+          <View className="w-full gap-3">
+            <Button
+              variant="outline"
+              onPress={() => setShowPrintSheet(true)}
+              className="h-12 rounded-2xl border-primary bg-primary/10 active:opacity-90 flex-row items-center justify-center gap-2"
+            >
+              <Icon as={Printer} size={18} className="text-primary" />
+              <Text className="font-bold text-primary">{t('printer.printShareReceipt')}</Text>
             </Button>
-            <Button className="flex-1" onPress={() => setShowPrintSheet(true)}>
-              <Text>Print / Share</Text>
+
+            <Button
+              onPress={() => router.replace(`/more/salary/${employee.id}`)}
+              className="h-12 rounded-2xl bg-primary active:opacity-90"
+            >
+              <Text className="font-bold text-primary-foreground">{t('salary.doneBackToRoster')}</Text>
             </Button>
           </View>
         </View>
 
-        <PrintActionSheet
-          visible={showPrintSheet}
-          onClose={() => setShowPrintSheet(false)}
-          printing={printSlip.isPending}
-          sharingPdf={sharePdf.isPending}
-          onPrintThermal={async () => {
-            await printSlip.mutateAsync(paymentWithEmployee);
-            setShowPrintSheet(false);
-          }}
-          onSharePDF={async () => {
-            await sharePdf.mutateAsync(paymentWithEmployee);
-            setShowPrintSheet(false);
-          }}
-        />
+        {/* Print / Share Action Sheet */}
+        {paidRecord && (
+          <PrintActionSheet
+            visible={showPrintSheet}
+            onClose={() => setShowPrintSheet(false)}
+            onPrintThermal={async () => {
+              if (!employee || !paidRecord) return;
+              const fullRecord: SalaryPaymentWithEmployee = {
+                id: paidRecord.id,
+                employeeId: employee.id,
+                periodLabel: paidRecord.periodLabel,
+                baseSalary: paidRecord.baseSalary,
+                bonuses: paidRecord.allowances,
+                deductions: paidRecord.deductions,
+                netSalary: paidRecord.netSalary,
+                paymentDate: paidRecord.paymentDate,
+                paymentMethod: paidRecord.paymentMethod,
+                notes: paidRecord.notes ?? null,
+                createdAt: paidRecord.paymentDate,
+                employee,
+              } as SalaryPaymentWithEmployee;
+              await PrinterService.printPaySlip(fullRecord);
+            }}
+            onViewPDF={async () => {
+              if (!employee || !paidRecord) return;
+              const fullRecord: SalaryPaymentWithEmployee = {
+                id: paidRecord.id,
+                employeeId: employee.id,
+                periodLabel: paidRecord.periodLabel,
+                baseSalary: paidRecord.baseSalary,
+                bonuses: paidRecord.allowances,
+                deductions: paidRecord.deductions,
+                netSalary: paidRecord.netSalary,
+                paymentDate: paidRecord.paymentDate,
+                paymentMethod: paidRecord.paymentMethod,
+                notes: paidRecord.notes ?? null,
+                createdAt: paidRecord.paymentDate,
+                employee,
+              } as SalaryPaymentWithEmployee;
+              const uri = await generatePaySlipPDF(fullRecord);
+              await viewPDF(uri);
+            }}
+            onSharePDF={async () => {
+              if (!employee || !paidRecord) return;
+              const fullRecord = {
+                id: paidRecord.id,
+                employeeId: employee.id,
+                periodLabel: paidRecord.periodLabel,
+                baseSalary: paidRecord.baseSalary,
+                bonuses: paidRecord.allowances,
+                deductions: paidRecord.deductions,
+                netSalary: paidRecord.netSalary,
+                paymentDate: paidRecord.paymentDate,
+                paymentMethod: paidRecord.paymentMethod,
+                notes: paidRecord.notes ?? null,
+                createdAt: paidRecord.paymentDate,
+                employee,
+              } as SalaryPaymentWithEmployee;
+              const uri = await generatePaySlipPDF(fullRecord);
+              await sharePDF(
+                uri,
+                `Salary_Payslip_${employee.name.replace(/\s+/g, '_')}_${periodLabel.replace(/\s+/g, '_')}.pdf`,
+              );
+            }}
+          />
+        )}
       </Screen>
     );
   }
 
   return (
     <Screen>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
-        <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
-          <Text className="text-lg font-semibold">Pay {employee.name}</Text>
-          <Pressable onPress={() => router.back()} className="p-2">
-            <X size={20} color="#64748b" />
-          </Pressable>
-        </View>
+      <PageHeader 
+        title={t('salary.payStaffSalary')} 
+        showBack
+        onBack={() => router.back()}
+        className="px-4 pb-3 border-b border-border"
+      />
 
-        <ScrollView className="flex-1 px-4" keyboardShouldPersistTaps="handled">
-          <Text className="text-neutral-500 mb-1">Pay Salary for {format(new Date(), 'MMMM yyyy')}</Text>
+      <ScrollView className="flex-1" contentContainerClassName="px-4 py-4" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+        {/* Employee Summary Card */}
+        <Card className="p-4 rounded-card bg-card border border-border mb-4 shadow-sm">
+          <Text className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+            {t('salary.compensationSummary')}
+          </Text>
+          <View className="flex-row items-center justify-between">
+            <View>
+              <Text className="text-lg font-extrabold text-foreground">{employee.name}</Text>
+              <Text className="text-xs text-muted-foreground mt-0.5">
+                {t('salary.basePay')}: {formatMoney(employee.baseSalary, symbol)}
+              </Text>
+            </View>
+            <Badge variant="secondary">
+              <Text className="text-xs font-semibold capitalize text-muted-foreground">
+                {formatSalaryTypeBadgeText(employee.salaryType, t)}
+              </Text>
+            </Badge>
+          </View>
+        </Card>
 
-          <View className="flex-row justify-between py-2">
-            <Text className="text-neutral-500">Base</Text>
-            <Text className="font-medium">{formatMoney(employee.baseSalary, symbol)}</Text>
+        {/* Period & Adjustments Card */}
+        <Card className="p-4 rounded-card bg-card border border-border mb-4 shadow-sm">
+          <Text className="text-sm font-semibold text-foreground mb-3">
+            {t('salary.paymentPeriodAndAdjustments')}
+          </Text>
+
+          <View className="mb-4">
+            <Text className="text-xs font-semibold text-muted-foreground mb-1.5">
+              {t('salary.payPeriodMonthLabel')}
+            </Text>
+            <Input
+              value={periodLabel}
+              onChangeText={setPeriodLabel}
+              placeholder={t('salary.periodPlaceholder')}
+              className="rounded-xl border border-border px-3.5 py-2.5 text-sm"
+            />
           </View>
 
-          <Text className="text-sm font-medium mb-2 mt-3 text-neutral-700">+ Bonus</Text>
-          <Input value={bonus} onChangeText={setBonus} keyboardType="decimal-pad" className="mb-4" />
+          <View className="flex-row gap-3 mb-2">
+            <View className="flex-1">
+              <View className="flex-row items-center gap-1 mb-1.5">
+                <Icon as={Plus} size={14} className="text-primary" />
+                <Text className="text-xs font-semibold text-muted-foreground">{t('salary.bonusesAllowances')}</Text>
+              </View>
+              <Input
+                value={bonuses}
+                onChangeText={setBonuses}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                className="rounded-xl border border-border px-3.5 py-2.5 text-sm"
+              />
+            </View>
 
-          <Text className="text-sm font-medium mb-2 text-neutral-700">- Deduction</Text>
-          <Input value={deduction} onChangeText={setDeduction} keyboardType="decimal-pad" className="mb-4" />
+            <View className="flex-1">
+              <View className="flex-row items-center gap-1 mb-1.5">
+                <Icon as={Minus} size={14} className="text-destructive" />
+                <Text className="text-xs font-semibold text-muted-foreground">{t('salary.deductionsAdvances')}</Text>
+              </View>
+              <Input
+                value={deductions}
+                onChangeText={setDeductions}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                className="rounded-xl border border-border px-3.5 py-2.5 text-sm"
+              />
+            </View>
+          </View>
+        </Card>
 
-          <View className="h-px bg-border dark:bg-border-dark my-2" />
-          <View className="flex-row justify-between py-2">
-            <Text className="font-semibold text-lg">Net</Text>
-            <Text className="font-bold text-xl">{formatMoney(net, symbol)}</Text>
+        {/* Payment Method & Notes */}
+        <Card className="p-4 rounded-card bg-card border border-border mb-4 shadow-sm">
+          <Text className="text-sm font-semibold text-foreground mb-3">
+            {t('salary.paymentMethodAndNotes')}
+          </Text>
+
+          <View className="mb-4">
+            <Text className="text-xs font-semibold text-muted-foreground mb-2">
+              {t('salary.selectPayoutAccount')}
+            </Text>
+            <View className="flex-row gap-2">
+              {PAYMENT_METHODS.map((m) => (
+                <Pressable
+                  key={m}
+                  onPress={() => setPaymentMethod(m)}
+                  className={
+                    paymentMethod === m
+                      ? 'flex-1 items-center rounded-xl border border-primary bg-primary/10 py-2.5 px-2 active:opacity-90'
+                      : 'flex-1 items-center rounded-xl border border-border bg-muted py-2.5 px-2 active:opacity-90'
+                  }
+                >
+                  <Text
+                    className={
+                      paymentMethod === m
+                        ? 'text-xs font-bold text-primary capitalize'
+                        : 'text-xs font-semibold text-muted-foreground capitalize'
+                    }
+                  >
+                    {m === 'cash' ? t('sales.cash') : m === 'bank' ? t('salary.bankTransfer') : t('salary.cheque')}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
 
-          <Text className="text-sm font-medium mb-2 mt-4 text-neutral-700">Payment Method</Text>
-          <View className="flex-row gap-2 mb-6">
-            {METHODS.map((m) => (
-              <Pressable
-                key={m}
-                onPress={() => setMethod(m)}
-                className={cn(
-                  'flex-1 items-center rounded-btn border py-2.5 capitalize',
-                  method === m ? 'border-primary bg-primary-light' : 'border-border',
-                )}
-              >
-                <Text className={method === m ? 'text-primary font-semibold text-sm' : 'text-sm'}>{m}</Text>
-              </Pressable>
-            ))}
+          <View>
+            <View className="flex-row items-center gap-1.5 mb-1.5">
+              <Icon as={FileText} size={14} className="text-muted-foreground" />
+              <Text className="text-xs font-semibold text-muted-foreground">{t('common.notes')}</Text>
+            </View>
+            <Input
+              value={notes}
+              onChangeText={setNotes}
+              placeholder={t('salary.payoutNotesPlaceholder')}
+              className="rounded-xl border border-border px-3.5 py-2.5 text-sm"
+            />
           </View>
-        </ScrollView>
+        </Card>
 
-        <View className="px-4 pb-6 pt-3">
-          <Button onPress={submit} loading={paySalary.isPending}>
-            <Text>Pay {formatMoney(net, symbol)} ✓</Text>
-          </Button>
-        </View>
-      </KeyboardAvoidingView>
+        {/* Net Calculation Summary */}
+        <Card className="p-4 rounded-card bg-card border border-border mb-6 shadow-sm">
+          <View className="flex-row items-center justify-between">
+            <View>
+              <Text className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {t('salary.netSalaryAmount')}
+              </Text>
+              <Text className="text-xs text-muted-foreground mt-0.5">
+                {formatMoney(base, symbol)} + {formatMoney(bon, symbol)} - {formatMoney(ded, symbol)}
+              </Text>
+            </View>
+            <Text className="text-2xl font-black text-primary">
+              {formatMoney(netSalary, symbol)}
+            </Text>
+          </View>
+        </Card>
+
+        {/* Submit Button */}
+        <Button
+          onPress={handlePay}
+          loading={paySalary.isPending}
+          className="rounded-2xl h-14 bg-primary active:opacity-90 shadow-sm"
+        >
+          <View className="flex-row items-center justify-center gap-2">
+            <Icon as={Wallet} size={18} className="text-primary-foreground" />
+            <Text className="font-bold text-primary-foreground text-base">{t('salary.disbursePayment')}</Text>
+          </View>
+        </Button>
+      </ScrollView>
     </Screen>
   );
 }

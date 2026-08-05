@@ -1,10 +1,12 @@
 import '../global.css';
 import * as React from 'react';
 import { useEffect, useCallback } from 'react';
-import { Stack, router, useSegments } from 'expo-router';
+import { Stack, router, useRootNavigationState } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useColorScheme } from 'nativewind';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { View, Text, AppState, type AppStateStatus } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
@@ -16,12 +18,15 @@ import { useAppLockStore } from '@/stores/appLockStore';
 import { hasPinSet } from '@/services/auth.service';
 import { ToastHost } from '@/components/shared/toast-host';
 import { registerLowStockBackgroundTask } from '@/lib/backgroundTasks';
+import { PortalHost } from '@rn-primitives/portal';
+import { useTranslation } from '@/lib/i18n';
 import '@/stores/themeStore';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function MigrationGate({ children }: { children: React.ReactNode }) {
   const { success, error } = useMigrations(db, migrations);
+  const { t } = useTranslation();
 
   const onLayout = useCallback(() => {
     if (success || error) {
@@ -37,7 +42,7 @@ function MigrationGate({ children }: { children: React.ReactNode }) {
     return (
       <View className="flex-1 items-center justify-center bg-background p-6">
         <Text className="text-danger text-center font-semibold">
-          Database setup failed: {error.message}
+          {t('common.error')}: {error.message}
         </Text>
       </View>
     );
@@ -56,19 +61,31 @@ function MigrationGate({ children }: { children: React.ReactNode }) {
  * the Stack so it applies regardless of which screen is on top.
  */
 function AppLockGate() {
-  const segments = useSegments();
   const enabled = useAppLockStore((s) => s.enabled);
   const lock = useAppLockStore((s) => s.lock);
   const isLocked = useAppLockStore((s) => s.isLocked);
   const onAppBackgrounded = useAppLockStore((s) => s.onAppBackgrounded);
   const checkShouldLock = useAppLockStore((s) => s.checkShouldLock);
+  const rootNavigationState = useRootNavigationState();
 
   useEffect(() => {
     let appState = AppState.currentState;
     const subscription = AppState.addEventListener('change', async (next: AppStateStatus) => {
-      if (appState.match(/active/) && next.match(/inactive|background/)) {
+      const wasActive = appState === 'active';
+      const wasBackground = appState === 'background';
+      const isActive = next === 'active';
+      const isBackground = next === 'background';
+
+      // Only record the backgrounded timestamp on a REAL background transition
+      // (not on 'inactive', which fires for permission dialogs, Bluetooth modals,
+      //  notification shade pulls, etc. — the app is still fully in foreground).
+      if (wasActive && isBackground) {
         onAppBackgrounded();
-      } else if (appState.match(/inactive|background/) && next === 'active') {
+      }
+
+      // Only trigger the lock check when coming back from a TRUE background.
+      // Ignore inactive→active cycles that never went through 'background'.
+      if (wasBackground && isActive) {
         if (enabled) {
           const pinSet = await hasPinSet();
           if (pinSet && checkShouldLock()) {
@@ -76,44 +93,42 @@ function AppLockGate() {
           }
         }
       }
+
       appState = next;
     });
     return () => subscription.remove();
   }, [enabled, lock, onAppBackgrounded, checkShouldLock]);
 
   useEffect(() => {
-    const onLockScreen = segments[0] === 'lock';
-    const onOnboarding = segments[0] === 'onboarding';
-    if (isLocked && !onLockScreen && !onOnboarding) {
+    if (isLocked && rootNavigationState?.key) {
       router.replace('/lock');
     }
-  }, [isLocked, segments]);
+  }, [isLocked, rootNavigationState?.key]);
 
   return null;
 }
 
-import { ThemeProvider, DarkTheme, DefaultTheme } from '@react-navigation/native';
-import { useColorScheme } from 'nativewind';
-
-const customDarkTheme = {
+const navDarkTheme = {
   ...DarkTheme,
   colors: {
     ...DarkTheme.colors,
-    background: '#0b0f19',
-    card: '#131927',
-    border: '#1e293b',
-    text: '#f8fafc',
+    background: 'hsl(240, 10%, 3.9%)',
+    card: 'hsl(240, 10%, 6.5%)',
+    border: 'hsl(240, 3.7%, 15.5%)',
+    text: 'hsl(0, 0%, 98%)',
+    primary: 'hsl(158, 76%, 44%)',
   },
 };
 
-const customLightTheme = {
+const navLightTheme = {
   ...DefaultTheme,
   colors: {
     ...DefaultTheme.colors,
-    background: '#f8fafc',
-    card: '#ffffff',
-    border: '#e2e8f0',
-    text: '#0f172a',
+    background: 'hsl(0, 0%, 98%)',
+    card: 'hsl(0, 0%, 100%)',
+    border: 'hsl(240, 5.9%, 90%)',
+    text: 'hsl(240, 10%, 4%)',
+    primary: 'hsl(158, 84%, 36%)',
   },
 };
 
@@ -125,11 +140,11 @@ export default function RootLayout() {
     registerLowStockBackgroundTask();
   }, []);
 
-  const navTheme = isDark ? customDarkTheme : customLightTheme;
+  const navTheme = isDark ? navDarkTheme : navLightTheme;
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: isDark ? '#0b0f19' : '#f8fafc' }}>
-      <SafeAreaProvider style={{ flex: 1, backgroundColor: isDark ? '#0b0f19' : '#f8fafc' }}>
+    <GestureHandlerRootView className="flex-1 bg-background">
+      <SafeAreaProvider className="flex-1 bg-background">
         <MigrationGate>
           <QueryClientProvider client={queryClient}>
             <ThemeProvider value={navTheme}>
@@ -139,7 +154,7 @@ export default function RootLayout() {
               <Stack
                 screenOptions={{
                   headerShown: false,
-                  contentStyle: { backgroundColor: isDark ? '#0b0f19' : '#f8fafc' },
+                  contentStyle: { backgroundColor: 'transparent' },
                 }}
               >
                 <Stack.Screen name="index" />
@@ -148,6 +163,7 @@ export default function RootLayout() {
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="settings" options={{ headerShown: false, presentation: 'card' }} />
               </Stack>
+              <PortalHost />
             </ThemeProvider>
           </QueryClientProvider>
         </MigrationGate>

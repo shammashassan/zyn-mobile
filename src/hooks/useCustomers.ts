@@ -43,7 +43,10 @@ export function useCustomerStats(customerId: string | undefined) {
 
 function useInvalidateCustomers() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: ['customers'] });
+  return () => {
+    queryClient.invalidateQueries({ queryKey: ['customers'] });
+    queryClient.invalidateQueries({ queryKey: ['statements'] });
+  };
 }
 
 export function useCreateCustomer() {
@@ -60,6 +63,14 @@ export function useUpdateCustomer() {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<NewCustomer> }) =>
       customersRepo.updateCustomer(id, data),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteCustomer() {
+  const invalidate = useInvalidateCustomers();
+  return useMutation({
+    mutationFn: (id: string) => customersRepo.deleteCustomer(id),
     onSuccess: invalidate,
   });
 }

@@ -1,7 +1,9 @@
 import * as React from 'react';
 import { useState } from 'react';
-import { View, Pressable } from 'react-native';
+import { View, Pressable, ScrollView } from 'react-native';
+import { Calendar } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
+import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
 
 export type PeriodKey = 'today' | 'week' | 'month' | 'quarter' | 'year';
@@ -16,7 +18,8 @@ const PERIODS: { key: PeriodKey; label: string }[] = [
 
 export function getPeriodRange(period: PeriodKey): { from: number; to: number } {
   const now = new Date();
-  const to = now.getTime();
+  const to = new Date(now);
+  to.setHours(23, 59, 59, 999);
   const from = new Date(now);
 
   if (period === 'today') {
@@ -37,30 +40,44 @@ export function getPeriodRange(period: PeriodKey): { from: number; to: number } 
     from.setHours(0, 0, 0, 0);
   }
 
-  return { from: from.getTime(), to };
+  return { from: from.getTime(), to: to.getTime() };
 }
 
 export function usePeriodPicker(initial: PeriodKey = 'month') {
   const [period, setPeriod] = useState<PeriodKey>(initial);
-  const range = getPeriodRange(period);
+  const range = React.useMemo(() => getPeriodRange(period), [period]);
   return { period, setPeriod, ...range };
 }
 
 export function PeriodPicker({ period, onChange }: { period: PeriodKey; onChange: (p: PeriodKey) => void }) {
   return (
-    <View className="flex-row flex-wrap gap-2">
-      {PERIODS.map((p) => (
-        <Pressable
-          key={p.key}
-          onPress={() => onChange(p.key)}
-          className={cn(
-            'rounded-full border px-3 py-1.5',
-            period === p.key ? 'border-primary bg-primary-light' : 'border-border dark:border-border-dark',
-          )}
-        >
-          <Text className={cn('text-sm', period === p.key && 'text-primary font-semibold')}>{p.label}</Text>
-        </Pressable>
-      ))}
+    <View className="flex-row items-center gap-2">
+      <View className="h-9 w-9 items-center justify-center rounded-xl bg-muted">
+        <Icon as={Calendar} size={15} className="text-muted-foreground" />
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1">
+        <View className="flex-row items-center gap-2">
+          {PERIODS.map((p) => {
+            const selected = period === p.key;
+            return (
+              <Pressable
+                key={p.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => onChange(p.key)}
+                className={cn( 'min-h-9 rounded-xl px-3.5 flex-row items-center justify-center active:scale-95', selected ? 'bg-primary' : 'border border-border bg-card' )}
+              >
+                <Text
+                  className={cn( 'text-xs font-bold', selected ? 'text-primary-foreground' : 'text-muted-foreground' )}
+                  numberOfLines={1}
+                >
+                  {p.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollView>
     </View>
   );
 }

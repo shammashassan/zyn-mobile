@@ -12,7 +12,8 @@ export async function getAllEmployees(params: { includeInactive?: boolean } = {}
 }
 
 export async function getEmployeeById(id: string) {
-  return db.select().from(employees).where(eq(employees.id, id)).get();
+  const result = db.select().from(employees).where(eq(employees.id, id)).get();
+  return result ?? null;
 }
 
 export async function createEmployee(data: Omit<NewEmployee, 'id' | 'createdAt' | 'updatedAt'>) {

@@ -1,4 +1,4 @@
-import { eq, desc, sql } from 'drizzle-orm';
+import { eq, desc, sql, gte, and } from 'drizzle-orm';
 import { db } from '@/db/client';
 import {
   purchases,
@@ -31,9 +31,23 @@ export interface CreatePurchaseParams {
 }
 
 async function getNextPurchaseNumber(): Promise<string> {
-  const row = await db.select({ count: sql<number>`count(*)` }).from(purchases).get();
+  const date = new Date();
+  const startOfDay = new Date(date);
+  startOfDay.setHours(0, 0, 0, 0);
+
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const dateStr = `${yyyy}${mm}${dd}`;
+
+  const row = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(purchases)
+    .where(gte(purchases.createdAt, startOfDay.getTime()))
+    .get();
+
   const next = (row?.count ?? 0) + 1;
-  return `PO-${String(next).padStart(5, '0')}`;
+  return `PO-${dateStr}-${String(next).padStart(4, '0')}`;
 }
 
 /**
@@ -155,6 +169,93 @@ export async function getPurchaseById(id: string) {
   return { ...purchase, items };
 }
 
-export async function getAllPurchases() {
-  return db.select().from(purchases).orderBy(desc(purchases.createdAt));
+export interface PurchaseListParams {
+  filter?: 'all' | 'received' | 'pending';
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export async function getAllPurchases(params: PurchaseListParams = {}) {
+  const { filter = 'all', search, limit } = params;
+  const conditions = [sql`${purchases.status} != 'voided'`];
+
+  if (filter === 'received') {
+    conditions.push(eq(purchases.status, 'received'));
+  } else if (filter === 'pending') {
+    conditions.push(sql`${purchases.status} != 'received'`);
+  }
+
+  if (search && search.trim()) {
+    const q = `%${search.trim().toLowerCase()}%`;
+    conditions.push(
+      sql`(lower(${purchases.purchaseNumber}) LIKE ${q} OR lower(${purchases.supplierName}) LIKE ${q})`
+    );
+  }
+
+  const query = db
+    .select()
+    .from(purchases)
+    .where(and(...conditions))
+    .orderBy(desc(purchases.createdAt));
+
+  return limit ? query.limit(limit) : query;
+}
+
+export async function getPurchasesPaginated(params: PurchaseListParams = {}) {
+  const { filter = 'all', search, limit = 30, offset = 0 } = params;
+  const conditions = [sql`${purchases.status} != 'voided'`];
+
+  if (filter === 'received') {
+    conditions.push(eq(purchases.status, 'received'));
+  } else if (filter === 'pending') {
+    conditions.push(sql`${purchases.status} != 'received'`);
+  }
+
+  if (search && search.trim()) {
+    const q = `%${search.trim().toLowerCase()}%`;
+    conditions.push(
+      sql`(lower(${purchases.purchaseNumber}) LIKE ${q} OR lower(${purchases.supplierName}) LIKE ${q})`
+    );
+  }
+
+  const whereClause = and(...conditions);
+
+  const items = await db
+    .select()
+    .from(purchases)
+    .where(whereClause)
+    .orderBy(desc(purchases.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  const countRow = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(purchases)
+    .where(whereClause)
+    .get();
+
+  const totalCount = countRow?.count ?? 0;
+
+  return {
+    items,
+    totalCount,
+    hasMore: offset + items.length < totalCount,
+  };
+}
+
+/**
+ * Voids a purchase order by marking its status as 'voided'.
+ * We use soft-void rather than hard delete because purchases affect inventory
+ * stock and supplier balances — voiding preserves the audit trail without
+ * corrupting those figures (same reason accounting standards forbid deleting
+ * posted transactions).
+ */
+export async function voidPurchase(id: string) {
+  return db
+    .update(purchases)
+    .set({ status: 'voided', updatedAt: Date.now() })
+    .where(eq(purchases.id, id))
+    .returning()
+    .get();
 }

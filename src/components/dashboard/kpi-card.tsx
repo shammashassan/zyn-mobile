@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { TrendingUp, DollarSign, AlertTriangle, ArrowUpRight } from 'lucide-react-native';
 import { Card } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
+import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
 
 export function KpiCard({
@@ -19,17 +20,17 @@ export function KpiCard({
   icon?: 'sales' | 'expenses' | 'profit' | 'alert';
 }) {
   const toneClass = {
-    default: 'text-neutral-900 dark:text-neutral-50',
-    success: 'text-emerald-600 dark:text-emerald-400',
-    warning: 'text-amber-600 dark:text-amber-400',
-    danger: 'text-rose-600 dark:text-rose-400',
+    default: 'text-foreground',
+    success: 'text-primary',
+    warning: 'text-warning',
+    danger: 'text-destructive',
   }[tone];
 
   const badgeBg = {
-    default: 'bg-blue-500/10 text-blue-600 dark:text-blue-400',
-    success: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-    warning: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
-    danger: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
+    default: 'bg-primary/10 text-primary',
+    success: 'bg-primary/10 text-primary',
+    warning: 'bg-warning/10 text-warning',
+    danger: 'bg-destructive/10 text-destructive',
   }[tone];
 
   const IconComponent = {
@@ -40,17 +41,17 @@ export function KpiCard({
   }[icon ?? 'sales'];
 
   return (
-    <Card className="flex-1 p-4 border border-border dark:border-border-dark/80 bg-white dark:bg-surface-dark shadow-sm">
+    <Card className="flex-1 p-4 border border-border bg-card shadow-sm">
       <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-xs font-medium uppercase tracking-wider text-neutral-500 dark:text-neutral-400">{label}</Text>
+        <Text className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</Text>
         <View className={cn('h-8 w-8 items-center justify-center rounded-xl', badgeBg)}>
-          <IconComponent size={16} />
+          <Icon as={IconComponent} size={16} />
         </View>
       </View>
       <Text className={cn('text-2xl font-bold tracking-tight', toneClass)}>{value}</Text>
       {sublabel && (
         <View className="flex-row items-center gap-1 mt-1.5">
-          <Text className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">{sublabel}</Text>
+          <Text className="text-xs text-muted-foreground font-medium">{sublabel}</Text>
         </View>
       )}
     </Card>

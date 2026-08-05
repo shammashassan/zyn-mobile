@@ -1,21 +1,33 @@
 import * as React from 'react';
+import { useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
-import { X } from 'lucide-react-native';
+import { ChevronLeft, Trash2 } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
+import { Icon } from '@/components/ui/icon';
+import { AlertModal } from '@/components/shared/alert-modal';
 import { ProductForm, productToFormValues, type ProductFormValues } from '@/components/products/product-form';
-import { useProduct, useUpdateProduct } from '@/hooks/useProducts';
+import { useProduct, useUpdateProduct, useDeactivateProduct } from '@/hooks/useProducts';
+import { useFormBackHandler } from '@/hooks/useFormBackHandler';
+import { useTranslation } from '@/lib/i18n';
+import { PageHeader } from '@/components/shared/page-header';
 
 export default function EditProduct() {
+  const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: product } = useProduct(id);
   const updateProduct = useUpdateProduct();
+  const deactivateProduct = useDeactivateProduct();
+  const [showDeactivateModal, setShowDeactivateModal] = useState(false);
+  useFormBackHandler('/(tabs)/products');
 
   if (!product) {
     return (
       <Screen>
-        <Text className="text-neutral-500 text-center mt-10">Loading…</Text>
+        <Text className="text-muted-foreground text-center mt-10">
+          {t('products.loadingDetails')}
+        </Text>
       </Screen>
     );
   }
@@ -39,20 +51,42 @@ export default function EditProduct() {
     router.back();
   }
 
+  async function handleDeactivate() {
+    await deactivateProduct.mutateAsync(product!.id);
+    setShowDeactivateModal(false);
+    router.replace('/(tabs)/products');
+  }
+
   return (
     <Screen>
-      <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
-        <Text className="text-lg font-semibold">Edit Product</Text>
-        <Pressable onPress={() => router.back()} className="p-2">
-          <X size={20} color="#64748b" />
-        </Pressable>
-      </View>
+      <PageHeader
+        title={t('products.editProduct')}
+        showBack
+        onBack={() => router.back()}
+        actionIcon={Trash2}
+        actionVariant="outline"
+        actionLabel={t('products.deactivateProduct')}
+        onAction={() => setShowDeactivateModal(true)}
+        className="px-4 pb-3 border-b border-border"
+      />
+
       <ProductForm
         initial={productToFormValues(product)}
         onSubmit={handleSubmit}
         submitting={updateProduct.isPending}
-        submitLabel="Save Changes"
+        submitLabel={t('products.saveChanges')}
         isEdit
+      />
+
+      <AlertModal
+        visible={showDeactivateModal}
+        title={t('products.deactivateTitle')}
+        message={t('products.deactivateEditMessage')}
+        type="danger"
+        confirmText={t('products.deactivateConfirm')}
+        cancelText={t('common.cancel')}
+        onConfirm={handleDeactivate}
+        onCancel={() => setShowDeactivateModal(false)}
       />
     </Screen>
   );

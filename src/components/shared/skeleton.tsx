@@ -16,7 +16,7 @@ export function Skeleton({ className, ...props }: ViewProps & { className?: stri
   return (
     <Animated.View
       style={style}
-      className={cn('rounded-lg bg-neutral-200 dark:bg-neutral-700', className)}
+      className={cn('rounded-lg bg-muted', className)}
       {...props}
     />
   );
@@ -24,7 +24,7 @@ export function Skeleton({ className, ...props }: ViewProps & { className?: stri
 
 export function CardSkeleton() {
   return (
-    <View className="rounded-card border border-border bg-white p-4 dark:border-border-dark dark:bg-surface-dark">
+    <View className="rounded-card border border-border bg-card p-4">
       <Skeleton className="h-4 w-24 mb-3" />
       <Skeleton className="h-7 w-32" />
     </View>

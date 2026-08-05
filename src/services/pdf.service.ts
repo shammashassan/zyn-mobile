@@ -1,6 +1,10 @@
+import { Platform, InteractionManager } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as IntentLauncher from 'expo-intent-launcher';
 import { format } from 'date-fns';
+import { withLockSuppression } from '@/stores/appLockStore';
 import { getSetting, SETTINGS_KEYS } from '@/repositories/settings.repo';
 import { formatMoney } from '@/lib/currency';
 import type { SaleWithItems, PurchaseWithItems, SalaryPaymentWithEmployee } from './printer.service';
@@ -20,63 +24,301 @@ interface BusinessInfo {
   taxLabel: string | null;
   taxNumber: string | null;
   logoPath: string | null;
+  receiptFooter: string | null;
   currencySymbol: string;
 }
 
+/** Wait for any in-flight JS interactions (animations, gesture handlers) to settle
+ *  before doing heavy work, so the UI thread stays responsive. */
+function afterInteractions(): Promise<void> {
+  return new Promise((resolve) => {
+    InteractionManager.runAfterInteractions(resolve);
+  });
+}
+
 async function getBusinessInfo(): Promise<BusinessInfo> {
+  let base64Logo = null;
+  const logoPath = await getSetting(SETTINGS_KEYS.logoPath);
+  if (logoPath) {
+    try {
+      const ext = logoPath.split('.').pop()?.toLowerCase();
+      const mime = ext === 'png' ? 'image/png' 
+                 : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' 
+                 : ext === 'svg' ? 'image/svg+xml' 
+                 : ext === 'webp' ? 'image/webp' 
+                 : ext === 'heic' ? 'image/heic'
+                 : 'image/jpeg';
+      const b64 = await FileSystem.readAsStringAsync(logoPath, { encoding: FileSystem.EncodingType.Base64 });
+      base64Logo = `data:${mime};base64,${b64}`;
+    } catch (e) {
+      console.error('Failed to load base64 logo', e);
+    }
+  }
+
   return {
     name: (await getSetting(SETTINGS_KEYS.businessName)) || 'My Shop',
     address: await getSetting(SETTINGS_KEYS.address),
     phone: await getSetting(SETTINGS_KEYS.phone),
     taxLabel: await getSetting(SETTINGS_KEYS.taxLabel),
     taxNumber: await getSetting(SETTINGS_KEYS.taxNumber),
-    logoPath: await getSetting(SETTINGS_KEYS.logoPath),
+    logoPath: base64Logo,
+    receiptFooter: await getSetting(SETTINGS_KEYS.receiptFooter),
     currencySymbol: (await getSetting(SETTINGS_KEYS.currencySymbol)) || '₹',
   };
 }
 
+// ---------------------------------------------------------------------------
+// Styles
+// ---------------------------------------------------------------------------
 const BASE_STYLES = `
-  * { box-sizing: border-box; font-family: -apple-system, Helvetica, Arial, sans-serif; }
-  body { margin: 0; padding: 32px; color: #0f172a; }
-  .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; border-bottom: 2px solid #2563eb; padding-bottom: 16px; }
-  .logo { height: 56px; }
-  .business-name { font-size: 22px; font-weight: 700; margin: 0 0 4px; }
-  .muted { color: #64748b; font-size: 13px; }
-  .doc-title { text-align: right; }
-  .doc-title h2 { margin: 0; font-size: 20px; color: #2563eb; }
-  table { width: 100%; border-collapse: collapse; margin: 20px 0; }
-  th { text-align: left; font-size: 12px; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0; padding: 8px 4px; }
-  td { padding: 10px 4px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
-  .num { text-align: right; }
-  .totals { width: 260px; margin-left: auto; margin-top: 12px; }
-  .totals div { display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px; }
-  .totals .grand { font-size: 18px; font-weight: 700; border-top: 2px solid #0f172a; margin-top: 8px; padding-top: 8px; }
-  .footer { margin-top: 40px; text-align: center; color: #94a3b8; font-size: 12px; }
-  .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-  .badge.paid { background: #dcfce7; color: #16a34a; }
-  .badge.credit { background: #fef3c7; color: #d97706; }
+  /* Reset & base */
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Inter', -apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-size: 13.5px;
+    color: #334155;
+    background: #ffffff;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    line-height: 1.5;
+  }
+  body { padding: 48px 56px; }
+
+  /* Header */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 32px;
+    padding-bottom: 24px;
+    border-bottom: 2px solid #e2e8f0;
+  }
+  .header-left { flex: 1; }
+  .logo {
+    height: 54px;
+    max-width: 160px;
+    object-fit: contain;
+    margin-bottom: 12px;
+    display: block;
+  }
+  .business-name {
+    font-size: 24px;
+    font-weight: 800;
+    margin: 0 0 6px;
+    color: #0f172a;
+    letter-spacing: -0.5px;
+  }
+  .muted { color: #64748b; font-size: 13px; margin: 2px 0; }
+  .doc-title { text-align: right; min-width: 180px; }
+  .doc-title h2 {
+    margin: 0 0 4px;
+    font-size: 28px;
+    font-weight: 800;
+    color: #1e293b;
+    letter-spacing: -0.5px;
+    text-transform: uppercase;
+  }
+  .doc-title .doc-number {
+    font-size: 14px;
+    color: #64748b;
+    font-weight: 500;
+  }
+
+  /* Meta row (date, bill-to, etc.) */
+  .meta {
+    margin-bottom: 32px;
+    background: #f8fafc;
+    border-radius: 8px;
+    padding: 16px 20px;
+    border: 1px solid #e2e8f0;
+  }
+  .meta p { margin: 4px 0; font-size: 13.5px; }
+  .meta strong { color: #0f172a; }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0 0 24px;
+    page-break-inside: auto;
+  }
+  thead { display: table-header-group; }
+  tr { page-break-inside: avoid; page-break-after: auto; }
+  th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #64748b;
+    border-bottom: 1px solid #cbd5e1;
+    padding: 12px 10px;
+  }
+  td {
+    padding: 14px 10px;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 14px;
+    vertical-align: middle;
+    color: #1e293b;
+  }
+  tbody tr:nth-child(even) { background-color: #f8fafc; }
+  tbody tr:last-child td { border-bottom: 1px solid #cbd5e1; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
   .capitalize { text-transform: capitalize; }
-  h3 { font-size: 14px; margin: 24px 0 8px; color: #334155; }
+
+  /* Totals block */
+  .totals-container {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16px;
+  }
+  .totals {
+    width: 320px;
+    page-break-inside: avoid;
+    background: #f8fafc;
+    border-radius: 8px;
+    padding: 16px;
+    border: 1px solid #e2e8f0;
+  }
+  .totals div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    font-size: 14px;
+  }
+  .totals .grand {
+    font-size: 18px;
+    font-weight: 700;
+    border-top: 1px solid #cbd5e1;
+    margin-top: 10px;
+    padding-top: 12px;
+    color: #0f172a;
+  }
+  .totals .discount span:last-child { color: #dc2626; font-weight: 500; }
+  .totals .tax span:last-child { color: #0284c7; font-weight: 500; }
+
+  /* Payment info */
+  .payment-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 24px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #334155;
+    page-break-inside: avoid;
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .badge.paid { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+  .badge.credit { background: #fef9c3; color: #b45309; border: 1px solid #fef08a; }
+  .badge.partial { background: #d1fae5; color: #047857; border: 1px solid #a7f3d0; }
+
+  /* Section headers */
+  h3 {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #475569;
+    margin: 32px 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #e2e8f0;
+  }
+
+  /* Footer */
+  .doc-footer {
+    margin-top: 64px;
+    padding-top: 20px;
+    border-top: 1px solid #e2e8f0;
+    text-align: center;
+    color: #94a3b8;
+    font-size: 12px;
+    page-break-inside: avoid;
+  }
+  .receipt-footer {
+    margin-top: 16px;
+    font-style: italic;
+    color: #64748b;
+    font-size: 13px;
+    text-align: center;
+  }
+
+  /* Print media */
+  @media print {
+    body { padding: 32px; }
+    .no-print { display: none !important; }
+    thead { display: table-header-group; }
+    tfoot { display: table-footer-group; }
+    .totals-container, .totals { page-break-inside: avoid; }
+    .doc-footer { page-break-inside: avoid; }
+  }
 `;
 
+// ---------------------------------------------------------------------------
+// Header HTML builder
+// ---------------------------------------------------------------------------
 function businessHeaderHtml(business: BusinessInfo, docTitle: string, docNumber: string): string {
+  const logoHtml = business.logoPath
+    ? `<img class="logo" src="${business.logoPath}" alt="Logo" />`
+    : '';
+  const addressHtml = business.address ? `<p class="muted">${business.address}</p>` : '';
+  const phoneHtml = business.phone ? `<p class="muted">Tel: ${business.phone}</p>` : '';
+  const taxHtml =
+    business.taxNumber
+      ? `<p class="muted">${business.taxLabel ?? 'Tax'}: ${business.taxNumber}</p>`
+      : '';
+
   return `
     <div class="header">
-      <div>
-        ${business.logoPath ? `<img class="logo" src="${business.logoPath}" />` : ''}
+      <div class="header-left">
+        ${logoHtml}
         <p class="business-name">${business.name}</p>
-        ${business.address ? `<p class="muted">${business.address}</p>` : ''}
-        ${business.phone ? `<p class="muted">Tel: ${business.phone}</p>` : ''}
-        ${business.taxNumber ? `<p class="muted">${business.taxLabel ?? 'Tax'}: ${business.taxNumber}</p>` : ''}
+        ${addressHtml}
+        ${phoneHtml}
+        ${taxHtml}
       </div>
       <div class="doc-title">
         <h2>${docTitle}</h2>
-        <p class="muted">${docNumber}</p>
+        <p class="doc-number">${docNumber}</p>
       </div>
     </div>
   `;
 }
 
+function receiptFooterHtml(business: BusinessInfo): string {
+  if (!business.receiptFooter) return '';
+  return `<p class="receipt-footer">${business.receiptFooter}</p>`;
+}
+
+function pageShell(styles: string, body: string): string {
+  return `
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <style>${styles}</style>
+      </head>
+      <body>${body}</body>
+    </html>
+  `;
+}
+
+// ---------------------------------------------------------------------------
+// Sale invoice
+// ---------------------------------------------------------------------------
 function buildSaleInvoiceHTML(sale: SaleWithItems, business: BusinessInfo): string {
   const symbol = business.currencySymbol;
   const rows = sale.items
@@ -91,34 +333,56 @@ function buildSaleInvoiceHTML(sale: SaleWithItems, business: BusinessInfo): stri
     )
     .join('');
 
-  return `
-    <html>
-      <head><meta charset="utf-8" /><style>${BASE_STYLES}</style></head>
-      <body>
-        ${businessHeaderHtml(business, 'INVOICE', sale.saleNumber)}
-        <p class="muted">Date: ${format(sale.createdAt, 'dd MMM yyyy, h:mm a')}</p>
-        <p><strong>Bill To:</strong> ${sale.customerName}</p>
-        <table>
-          <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-        <div class="totals">
-          <div><span>Subtotal</span><span>${formatMoney(sale.subtotal, symbol)}</span></div>
-          ${sale.discountAmount > 0 ? `<div><span>Discount</span><span>-${formatMoney(sale.discountAmount, symbol)}</span></div>` : ''}
-          ${sale.taxAmount > 0 ? `<div><span>${business.taxLabel ?? 'Tax'} (${sale.taxRate}%)</span><span>${formatMoney(sale.taxAmount, symbol)}</span></div>` : ''}
-          <div class="grand"><span>Total</span><span>${formatMoney(sale.total, symbol)}</span></div>
-        </div>
-        <p style="margin-top: 20px;">
-          Payment: ${sale.paymentMethod}
-          &nbsp;&nbsp;
-          <span class="badge ${sale.status === 'credit' ? 'credit' : 'paid'}">${sale.status.toUpperCase()}</span>
-        </p>
-        <div class="footer">Generated by ZynMobile</div>
-      </body>
-    </html>
+  const discountRow =
+    sale.discountAmount > 0
+      ? `<div class="discount"><span>Discount</span><span>-${formatMoney(sale.discountAmount, symbol)}</span></div>`
+      : '';
+  const taxRow =
+    sale.taxAmount > 0
+      ? `<div class="tax"><span>${business.taxLabel ?? 'Tax'} (${sale.taxRate}%)</span><span>+${formatMoney(sale.taxAmount, symbol)}</span></div>`
+      : '';
+  const statusBadgeClass =
+    sale.status === 'credit' ? 'credit' : sale.status === 'partial' ? 'partial' : 'paid';
+
+  const body = `
+    ${businessHeaderHtml(business, 'INVOICE', sale.saleNumber)}
+    <div class="meta">
+      <p class="muted">Date: ${format(sale.createdAt, 'dd MMM yyyy, h:mm a')}</p>
+      <p><strong>Bill To:</strong> ${sale.customerName}</p>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th class="num">Qty</th>
+          <th class="num">Unit Price</th>
+          <th class="num">Amount</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="totals-container">
+      <div class="totals">
+      <div><span>Subtotal</span><span>${formatMoney(sale.subtotal, symbol)}</span></div>
+      ${discountRow}
+      ${taxRow}
+      <div class="grand"><span>Total</span><span>${formatMoney(sale.total, symbol)}</span></div>
+      </div>
+    </div>
+    <div class="payment-row">
+      <span>Payment: ${sale.paymentMethod}</span>
+      <span class="badge ${statusBadgeClass}">${sale.status}</span>
+    </div>
+    ${receiptFooterHtml(business)}
+    <div class="doc-footer">Generated by ZynMobile</div>
   `;
+
+  return pageShell(BASE_STYLES, body);
 }
 
+// ---------------------------------------------------------------------------
+// Purchase receipt
+// ---------------------------------------------------------------------------
 function buildPurchaseHTML(purchase: PurchaseWithItems, business: BusinessInfo): string {
   const symbol = business.currencySymbol;
   const rows = purchase.items
@@ -133,74 +397,90 @@ function buildPurchaseHTML(purchase: PurchaseWithItems, business: BusinessInfo):
     )
     .join('');
 
-  return `
-    <html>
-      <head><meta charset="utf-8" /><style>${BASE_STYLES}</style></head>
-      <body>
-        ${businessHeaderHtml(business, 'PURCHASE RECEIPT', purchase.purchaseNumber)}
-        <p class="muted">Date: ${format(purchase.createdAt, 'dd MMM yyyy')}</p>
-        <p><strong>Supplier:</strong> ${purchase.supplierName}</p>
-        <table>
-          <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit Cost</th><th class="num">Amount</th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-        <div class="totals">
-          <div><span>Subtotal</span><span>${formatMoney(purchase.subtotal, symbol)}</span></div>
-          ${purchase.discountAmount > 0 ? `<div><span>Discount</span><span>-${formatMoney(purchase.discountAmount, symbol)}</span></div>` : ''}
-          ${purchase.taxAmount > 0 ? `<div><span>Tax</span><span>${formatMoney(purchase.taxAmount, symbol)}</span></div>` : ''}
-          <div class="grand"><span>Total</span><span>${formatMoney(purchase.total, symbol)}</span></div>
-        </div>
-        <p style="margin-top: 20px;">Paid: ${formatMoney(purchase.amountPaid, symbol)} &middot; Method: ${purchase.paymentMethod}</p>
-        <div class="footer">Generated by ZynMobile</div>
-      </body>
-    </html>
+  const discountRow =
+    purchase.discountAmount > 0
+      ? `<div class="discount"><span>Discount</span><span>-${formatMoney(purchase.discountAmount, symbol)}</span></div>`
+      : '';
+  const taxRow =
+    purchase.taxAmount > 0
+      ? `<div class="tax"><span>Tax</span><span>+${formatMoney(purchase.taxAmount, symbol)}</span></div>`
+      : '';
+
+  const body = `
+    ${businessHeaderHtml(business, 'PURCHASE RECEIPT', purchase.purchaseNumber)}
+    <div class="meta">
+      <p class="muted">Date: ${format(purchase.createdAt, 'dd MMM yyyy')}</p>
+      <p><strong>Supplier:</strong> ${purchase.supplierName}</p>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th class="num">Qty</th>
+          <th class="num">Unit Cost</th>
+          <th class="num">Amount</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="totals-container">
+      <div class="totals">
+      <div><span>Subtotal</span><span>${formatMoney(purchase.subtotal, symbol)}</span></div>
+      ${discountRow}
+      ${taxRow}
+      <div class="grand"><span>Total</span><span>${formatMoney(purchase.total, symbol)}</span></div>
+      </div>
+    </div>
+    <div class="payment-row">
+      <span>Paid: ${formatMoney(purchase.amountPaid, symbol)}</span>
+      &middot;
+      <span>Method: ${purchase.paymentMethod}</span>
+      </div>
+    </div>
+    <div class="doc-footer">Generated by ZynMobile</div>
   `;
+
+  return pageShell(BASE_STYLES, body);
 }
 
-export async function generateSalePDF(sale: SaleWithItems): Promise<string> {
-  const business = await getBusinessInfo();
-  const html = buildSaleInvoiceHTML(sale, business);
-  const { uri } = await Print.printToFileAsync({ html, base64: false });
-  return uri;
-}
-
-export async function generatePurchasePDF(purchase: PurchaseWithItems): Promise<string> {
-  const business = await getBusinessInfo();
-  const html = buildPurchaseHTML(purchase, business);
-  const { uri } = await Print.printToFileAsync({ html, base64: false });
-  return uri;
-}
-
+// ---------------------------------------------------------------------------
+// Payslip
+// ---------------------------------------------------------------------------
 function buildPaySlipHTML(payment: SalaryPaymentWithEmployee, business: BusinessInfo): string {
   const symbol = business.currencySymbol;
-  return `
-    <html>
-      <head><meta charset="utf-8" /><style>${BASE_STYLES}</style></head>
-      <body>
-        ${businessHeaderHtml(business, 'SALARY SLIP', payment.periodLabel)}
-        <p><strong>Employee:</strong> ${payment.employee.name}</p>
-        ${payment.employee.role ? `<p class="muted">${payment.employee.role}</p>` : ''}
-        <p class="muted">Payment Date: ${format(payment.paymentDate, 'dd MMM yyyy')}</p>
-        <div class="totals" style="width: 320px;">
-          <div><span>Base Salary</span><span>${formatMoney(payment.baseSalary, symbol)}</span></div>
-          ${payment.bonuses > 0 ? `<div><span>Bonus</span><span>+${formatMoney(payment.bonuses, symbol)}</span></div>` : ''}
-          ${payment.deductions > 0 ? `<div><span>Deduction</span><span>-${formatMoney(payment.deductions, symbol)}</span></div>` : ''}
-          <div class="grand"><span>Net Salary</span><span>${formatMoney(payment.netSalary, symbol)}</span></div>
-        </div>
-        <p style="margin-top: 20px;">Payment method: ${payment.paymentMethod}</p>
-        <div class="footer">Generated by ZynMobile</div>
-      </body>
-    </html>
+  const bonusRow =
+    payment.bonuses > 0
+      ? `<div><span>Bonus</span><span>+${formatMoney(payment.bonuses, symbol)}</span></div>`
+      : '';
+  const deductionRow =
+    payment.deductions > 0
+      ? `<div class="discount"><span>Deduction</span><span>-${formatMoney(payment.deductions, symbol)}</span></div>`
+      : '';
+
+  const body = `
+    ${businessHeaderHtml(business, 'SALARY SLIP', payment.periodLabel)}
+    <div class="meta">
+      <p><strong>Employee:</strong> ${payment.employee.name}</p>
+      ${payment.employee.role ? `<p class="muted">${payment.employee.role}</p>` : ''}
+      <p class="muted">Payment Date: ${format(payment.paymentDate, 'dd MMM yyyy')}</p>
+    </div>
+    <div class="totals" style="width: 320px;">
+      <div><span>Base Salary</span><span>${formatMoney(payment.baseSalary, symbol)}</span></div>
+      ${bonusRow}
+      ${deductionRow}
+      <div class="grand"><span>Net Salary</span><span>${formatMoney(payment.netSalary, symbol)}</span></div>
+      </div>
+    </div>
+    <p style="margin-top: 20px; font-size: 13.5px;">Payment method: ${payment.paymentMethod}</p>
+    <div class="doc-footer">Generated by ZynMobile</div>
   `;
+
+  return pageShell(BASE_STYLES, body);
 }
 
-export async function generatePaySlipPDF(payment: SalaryPaymentWithEmployee): Promise<string> {
-  const business = await getBusinessInfo();
-  const html = buildPaySlipHTML(payment, business);
-  const { uri } = await Print.printToFileAsync({ html, base64: false });
-  return uri;
-}
-
+// ---------------------------------------------------------------------------
+// Statement
+// ---------------------------------------------------------------------------
 function buildStatementHTML(statement: Statement, business: BusinessInfo, label: 'Customer' | 'Supplier'): string {
   const symbol = business.currencySymbol;
   const rows = statement.rows
@@ -209,8 +489,8 @@ function buildStatementHTML(statement: Statement, business: BusinessInfo, label:
       <tr>
         <td>${format(r.date, 'dd MMM')}</td>
         <td>${r.ref}</td>
-        <td class="num">${r.debit > 0 ? formatMoney(r.debit, symbol) : ''}</td>
-        <td class="num">${r.credit > 0 ? formatMoney(r.credit, symbol) : ''}</td>
+        <td class="num">${r.debit > 0 ? formatMoney(r.debit, symbol) : '—'}</td>
+        <td class="num">${r.credit > 0 ? formatMoney(r.credit, symbol) : '—'}</td>
         <td class="num">${formatMoney(Math.abs(r.balance), symbol)}</td>
       </tr>`,
     )
@@ -218,35 +498,80 @@ function buildStatementHTML(statement: Statement, business: BusinessInfo, label:
 
   const closingLabel = statement.closingBalance >= 0 ? 'DR' : 'CR';
 
-  return `
-    <html>
-      <head><meta charset="utf-8" /><style>${BASE_STYLES}</style></head>
-      <body>
-        ${businessHeaderHtml(business, `${label.toUpperCase()} STATEMENT`, statement.partyName)}
-        <p class="muted">Period: ${format(statement.periodFrom, 'dd MMM yyyy')} – ${format(statement.periodTo, 'dd MMM yyyy')}</p>
-        <table>
-          <thead>
-            <tr><th>Date</th><th>Ref</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>${format(statement.periodFrom, 'dd MMM')}</td>
-              <td>Opening</td><td class="num"></td><td class="num"></td>
-              <td class="num">${formatMoney(Math.abs(statement.openingBalance), symbol)}</td>
-            </tr>
-            ${rows}
-          </tbody>
-        </table>
-        <div class="totals">
-          <div class="grand"><span>Closing Balance</span><span>${formatMoney(Math.abs(statement.closingBalance), symbol)} ${closingLabel}</span></div>
-        </div>
-        <div class="footer">Generated by ZynMobile</div>
-      </body>
-    </html>
+  const body = `
+    ${businessHeaderHtml(business, `${label.toUpperCase()} STATEMENT`, statement.partyName)}
+    <p class="muted">Period: ${format(statement.periodFrom, 'dd MMM yyyy')} – ${format(statement.periodTo, 'dd MMM yyyy')}</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Reference</th>
+          <th class="num">Debit</th>
+          <th class="num">Credit</th>
+          <th class="num">Balance</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>${format(statement.periodFrom, 'dd MMM')}</td>
+          <td>Opening Balance</td>
+          <td class="num">—</td>
+          <td class="num">—</td>
+          <td class="num">${formatMoney(Math.abs(statement.openingBalance), symbol)}</td>
+        </tr>
+        ${rows}
+      </tbody>
+    </table>
+    <div class="totals-container">
+      <div class="totals">
+      <div class="grand">
+        <span>Closing Balance</span>
+        <span>${formatMoney(Math.abs(statement.closingBalance), symbol)} ${closingLabel}</span>
+      </div>
+      </div>
+    </div>
+    <div class="doc-footer">Generated by ZynMobile</div>
   `;
+
+  return pageShell(BASE_STYLES, body);
+}
+
+// ---------------------------------------------------------------------------
+// Report builders
+// ---------------------------------------------------------------------------
+function reportPeriodLine(from: number, to: number): string {
+  return `${format(from, 'dd MMM yyyy')} – ${format(to, 'dd MMM yyyy')}`;
+}
+
+// ---------------------------------------------------------------------------
+// Exported generators
+// ---------------------------------------------------------------------------
+export async function generateSalePDF(sale: SaleWithItems): Promise<string> {
+  await afterInteractions();
+  const business = await getBusinessInfo();
+  const html = buildSaleInvoiceHTML(sale, business);
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  return uri;
+}
+
+export async function generatePurchasePDF(purchase: PurchaseWithItems): Promise<string> {
+  await afterInteractions();
+  const business = await getBusinessInfo();
+  const html = buildPurchaseHTML(purchase, business);
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  return uri;
+}
+
+export async function generatePaySlipPDF(payment: SalaryPaymentWithEmployee): Promise<string> {
+  await afterInteractions();
+  const business = await getBusinessInfo();
+  const html = buildPaySlipHTML(payment, business);
+  const { uri } = await Print.printToFileAsync({ html, base64: false });
+  return uri;
 }
 
 export async function generateCustomerStatementPDF(statement: Statement): Promise<string> {
+  await afterInteractions();
   const business = await getBusinessInfo();
   const html = buildStatementHTML(statement, business, 'Customer');
   const { uri } = await Print.printToFileAsync({ html, base64: false });
@@ -254,140 +579,184 @@ export async function generateCustomerStatementPDF(statement: Statement): Promis
 }
 
 export async function generateSupplierStatementPDF(statement: Statement): Promise<string> {
+  await afterInteractions();
   const business = await getBusinessInfo();
   const html = buildStatementHTML(statement, business, 'Supplier');
   const { uri } = await Print.printToFileAsync({ html, base64: false });
   return uri;
 }
 
-function reportPeriodLine(from: number, to: number): string {
-  return `${format(from, 'dd MMM yyyy')} – ${format(to, 'dd MMM yyyy')}`;
-}
-
 export async function generateSalesSummaryPDF(report: SalesSummaryReport): Promise<string> {
+  await afterInteractions();
   const business = await getBusinessInfo();
   const symbol = business.currencySymbol;
-  const html = `
-    <html><head><meta charset="utf-8" /><style>${BASE_STYLES}</style></head><body>
-      ${businessHeaderHtml(business, 'SALES SUMMARY', reportPeriodLine(report.periodFrom, report.periodTo))}
-      <div class="totals" style="width: 100%; margin: 0;">
-        <div><span>Total Sales</span><span>${report.saleCount}</span></div>
-        <div><span>Revenue</span><span>${formatMoney(report.revenue, symbol)}</span></div>
-        <div><span>Discounts Given</span><span>${formatMoney(report.discounts, symbol)}</span></div>
-        <div class="grand"><span>Tax Collected</span><span>${formatMoney(report.tax, symbol)}</span></div>
+
+  const body = `
+    ${businessHeaderHtml(business, 'SALES SUMMARY', reportPeriodLine(report.periodFrom, report.periodTo))}
+    <div class="totals" style="width: 100%; margin: 0 0 24px;">
+      <div><span>Total Sales</span><span>${report.saleCount}</span></div>
+      <div><span>Revenue</span><span>${formatMoney(report.revenue, symbol)}</span></div>
+      <div class="discount"><span>Discounts Given</span><span>-${formatMoney(report.discounts, symbol)}</span></div>
+      <div class="tax grand"><span>Tax Collected</span><span>${formatMoney(report.tax, symbol)}</span></div>
       </div>
-      <h3>By Payment Method</h3>
-      <table>
-        <thead><tr><th>Method</th><th class="num">Count</th><th class="num">Total</th></tr></thead>
-        <tbody>${report.byPaymentMethod
-          .map((p) => `<tr><td class="capitalize">${p.method}</td><td class="num">${p.count}</td><td class="num">${formatMoney(p.total, symbol)}</td></tr>`)
-          .join('')}</tbody>
-      </table>
-      <h3>By Sale Type</h3>
-      <table>
-        <thead><tr><th>Type</th><th class="num">Count</th><th class="num">Total</th></tr></thead>
-        <tbody>${report.byType
-          .map((t) => `<tr><td class="capitalize">${t.type}</td><td class="num">${t.count}</td><td class="num">${formatMoney(t.total, symbol)}</td></tr>`)
-          .join('')}</tbody>
-      </table>
-      <div class="footer">Generated by ZynMobile</div>
-    </body></html>
+    </div>
+    <h3>By Payment Method</h3>
+    <table>
+      <thead><tr><th>Method</th><th class="num">Count</th><th class="num">Total</th></tr></thead>
+      <tbody>${report.byPaymentMethod
+        .map(
+          (p) =>
+            `<tr><td class="capitalize">${p.method}</td><td class="num">${p.count}</td><td class="num">${formatMoney(p.total, symbol)}</td></tr>`,
+        )
+        .join('')}</tbody>
+    </table>
+    <h3>By Sale Type</h3>
+    <table>
+      <thead><tr><th>Type</th><th class="num">Count</th><th class="num">Total</th></tr></thead>
+      <tbody>${report.byType
+        .map(
+          (t) =>
+            `<tr><td class="capitalize">${t.type}</td><td class="num">${t.count}</td><td class="num">${formatMoney(t.total, symbol)}</td></tr>`,
+        )
+        .join('')}</tbody>
+    </table>
+    <div class="doc-footer">Generated by ZynMobile</div>
   `;
-  const { uri } = await Print.printToFileAsync({ html, base64: false });
+
+  const { uri } = await Print.printToFileAsync({ html: pageShell(BASE_STYLES, body), base64: false });
   return uri;
 }
 
 export async function generateProfitLossPDF(report: ProfitLossReport): Promise<string> {
+  await afterInteractions();
   const business = await getBusinessInfo();
   const symbol = business.currencySymbol;
-  const html = `
-    <html><head><meta charset="utf-8" /><style>${BASE_STYLES}</style></head><body>
-      ${businessHeaderHtml(business, 'PROFIT & LOSS', reportPeriodLine(report.periodFrom, report.periodTo))}
-      <div class="totals" style="width: 100%; margin: 0;">
-        <div><span>Revenue</span><span>${formatMoney(report.revenue, symbol)}</span></div>
-        <div><span>Cost of Goods Sold</span><span>-${formatMoney(report.cogs, symbol)}</span></div>
-        <div class="grand"><span>Gross Profit</span><span>${formatMoney(report.grossProfit, symbol)}</span></div>
-        <div style="margin-top: 12px;"><span>Expenses</span><span>-${formatMoney(report.totalExpenses, symbol)}</span></div>
-        <div class="grand"><span>Net Profit</span><span>${formatMoney(report.netProfit, symbol)}</span></div>
+
+  const body = `
+    ${businessHeaderHtml(business, 'PROFIT & LOSS', reportPeriodLine(report.periodFrom, report.periodTo))}
+    <div class="totals" style="width: 100%; margin: 0;">
+      <div><span>Revenue</span><span>${formatMoney(report.revenue, symbol)}</span></div>
+      <div class="discount"><span>Cost of Goods Sold</span><span>-${formatMoney(report.cogs, symbol)}</span></div>
+      <div class="grand"><span>Gross Profit</span><span>${formatMoney(report.grossProfit, symbol)}</span></div>
+      <div class="discount" style="margin-top:12px;"><span>Expenses</span><span>-${formatMoney(report.totalExpenses, symbol)}</span></div>
+      <div class="grand"><span>Net Profit</span><span>${formatMoney(report.netProfit, symbol)}</span></div>
       </div>
-      <div class="footer">Generated by ZynMobile</div>
-    </body></html>
+    </div>
+    <div class="doc-footer">Generated by ZynMobile</div>
   `;
-  const { uri } = await Print.printToFileAsync({ html, base64: false });
+
+  const { uri } = await Print.printToFileAsync({ html: pageShell(BASE_STYLES, body), base64: false });
   return uri;
 }
 
 export async function generateInventoryReportPDF(report: InventoryReport): Promise<string> {
+  await afterInteractions();
   const business = await getBusinessInfo();
   const symbol = business.currencySymbol;
-  const html = `
-    <html><head><meta charset="utf-8" /><style>${BASE_STYLES}</style></head><body>
-      ${businessHeaderHtml(business, 'INVENTORY REPORT', format(Date.now(), 'dd MMM yyyy'))}
-      <div class="totals" style="width: 100%; margin: 0;">
-        <div><span>Active Products</span><span>${report.totalProducts}</span></div>
-        <div><span>Stock Value (at cost)</span><span>${formatMoney(report.totalStockValueAtCost, symbol)}</span></div>
-        <div class="grand"><span>Stock Value (at selling price)</span><span>${formatMoney(report.totalStockValueAtSelling, symbol)}</span></div>
+
+  const body = `
+    ${businessHeaderHtml(business, 'INVENTORY REPORT', format(Date.now(), 'dd MMM yyyy'))}
+    <div class="totals" style="width: 100%; margin: 0 0 24px;">
+      <div><span>Active Products</span><span>${report.totalProducts}</span></div>
+      <div><span>Stock Value (at cost)</span><span>${formatMoney(report.totalStockValueAtCost, symbol)}</span></div>
+      <div class="grand"><span>Stock Value (at selling price)</span><span>${formatMoney(report.totalStockValueAtSelling, symbol)}</span></div>
       </div>
-      <h3>Low Stock (${report.lowStockCount})</h3>
-      <table>
-        <thead><tr><th>Product</th><th class="num">Stock</th><th class="num">Alert Level</th></tr></thead>
-        <tbody>${report.lowStockItems
-          .map((i) => `<tr><td>${i.name}</td><td class="num">${i.stockQuantity} ${i.unit}</td><td class="num">${i.lowStockAlert}</td></tr>`)
-          .join('')}</tbody>
-      </table>
-      <div class="footer">Generated by ZynMobile</div>
-    </body></html>
+    </div>
+    <h3>Low Stock (${report.lowStockCount})</h3>
+    <table>
+      <thead><tr><th>Product</th><th class="num">Stock</th><th class="num">Alert Level</th></tr></thead>
+      <tbody>${report.lowStockItems
+        .map(
+          (i) =>
+            `<tr><td>${i.name}</td><td class="num">${i.stockQuantity} ${i.unit}</td><td class="num">${i.lowStockAlert}</td></tr>`,
+        )
+        .join('')}</tbody>
+    </table>
+    <div class="doc-footer">Generated by ZynMobile</div>
   `;
-  const { uri } = await Print.printToFileAsync({ html, base64: false });
+
+  const { uri } = await Print.printToFileAsync({ html: pageShell(BASE_STYLES, body), base64: false });
   return uri;
 }
 
 export async function generateExpenseReportPDF(report: ExpenseReport): Promise<string> {
+  await afterInteractions();
   const business = await getBusinessInfo();
   const symbol = business.currencySymbol;
-  const html = `
-    <html><head><meta charset="utf-8" /><style>${BASE_STYLES}</style></head><body>
-      ${businessHeaderHtml(business, 'EXPENSE REPORT', reportPeriodLine(report.periodFrom, report.periodTo))}
-      <div class="totals" style="width: 100%; margin: 0;">
-        <div class="grand"><span>Total Expenses</span><span>${formatMoney(report.total, symbol)}</span></div>
+
+  const body = `
+    ${businessHeaderHtml(business, 'EXPENSE REPORT', reportPeriodLine(report.periodFrom, report.periodTo))}
+    <div class="totals" style="width: 100%; margin: 0 0 24px;">
+      <div class="grand"><span>Total Expenses</span><span>${formatMoney(report.total, symbol)}</span></div>
       </div>
-      <h3>By Category</h3>
-      <table>
-        <thead><tr><th>Category</th><th class="num">Total</th></tr></thead>
-        <tbody>${report.byCategory.map((c) => `<tr><td>${c.name}</td><td class="num">${formatMoney(c.total, symbol)}</td></tr>`).join('')}</tbody>
-      </table>
-      <div class="footer">Generated by ZynMobile</div>
-    </body></html>
+    </div>
+    <h3>By Category</h3>
+    <table>
+      <thead><tr><th>Category</th><th class="num">Total</th></tr></thead>
+      <tbody>${report.byCategory
+        .map((c) => `<tr><td>${c.name}</td><td class="num">${formatMoney(c.total, symbol)}</td></tr>`)
+        .join('')}</tbody>
+    </table>
+    <div class="doc-footer">Generated by ZynMobile</div>
   `;
-  const { uri } = await Print.printToFileAsync({ html, base64: false });
+
+  const { uri } = await Print.printToFileAsync({ html: pageShell(BASE_STYLES, body), base64: false });
   return uri;
 }
 
 export async function generatePayrollReportPDF(report: PayrollReport): Promise<string> {
+  await afterInteractions();
   const business = await getBusinessInfo();
   const symbol = business.currencySymbol;
-  const html = `
-    <html><head><meta charset="utf-8" /><style>${BASE_STYLES}</style></head><body>
-      ${businessHeaderHtml(business, 'PAYROLL SUMMARY', reportPeriodLine(report.periodFrom, report.periodTo))}
-      <div class="totals" style="width: 100%; margin: 0;">
-        <div class="grand"><span>Total Paid</span><span>${formatMoney(report.totalPaid, symbol)}</span></div>
+
+  const body = `
+    ${businessHeaderHtml(business, 'PAYROLL SUMMARY', reportPeriodLine(report.periodFrom, report.periodTo))}
+    <div class="totals" style="width: 100%; margin: 0 0 24px;">
+      <div class="grand"><span>Total Paid</span><span>${formatMoney(report.totalPaid, symbol)}</span></div>
       </div>
-      <h3>By Employee</h3>
-      <table>
-        <thead><tr><th>Employee</th><th class="num">Payments</th><th class="num">Total</th></tr></thead>
-        <tbody>${report.byEmployee
-          .map((e) => `<tr><td>${e.name}</td><td class="num">${e.paymentCount}</td><td class="num">${formatMoney(e.total, symbol)}</td></tr>`)
-          .join('')}</tbody>
-      </table>
-      <div class="footer">Generated by ZynMobile</div>
-    </body></html>
+    </div>
+    <h3>By Employee</h3>
+    <table>
+      <thead><tr><th>Employee</th><th class="num">Payments</th><th class="num">Total</th></tr></thead>
+      <tbody>${report.byEmployee
+        .map(
+          (e) =>
+            `<tr><td>${e.name}</td><td class="num">${e.paymentCount}</td><td class="num">${formatMoney(e.total, symbol)}</td></tr>`,
+        )
+        .join('')}</tbody>
+    </table>
+    <div class="doc-footer">Generated by ZynMobile</div>
   `;
-  const { uri } = await Print.printToFileAsync({ html, base64: false });
+
+  const { uri } = await Print.printToFileAsync({ html: pageShell(BASE_STYLES, body), base64: false });
   return uri;
 }
 
 export async function sharePDF(uri: string, dialogTitle = 'Share Document'): Promise<void> {
+  await afterInteractions();
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle });
+    await withLockSuppression(() => Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle }));
+  }
+}
+
+export async function viewPDF(uri: string): Promise<void> {
+  await afterInteractions();
+  if (Platform.OS === 'android') {
+    try {
+      const contentUri = await FileSystem.getContentUriAsync(uri);
+      await withLockSuppression(() => IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+        data: contentUri,
+        flags: 1,
+        type: 'application/pdf',
+      }));
+    } catch (err) {
+      console.warn('Failed to view PDF on Android:', err);
+      // Fallback to sharing if no viewer found
+      await sharePDF(uri, 'View Document');
+    }
+  } else {
+    if (await Sharing.isAvailableAsync()) {
+      await withLockSuppression(() => Sharing.shareAsync(uri, { UTI: 'com.adobe.pdf', mimeType: 'application/pdf' }));
+    }
   }
 }

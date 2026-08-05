@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as expensesRepo from '@/repositories/expenses.repo';
 import type { NewExpense } from '@/db/schema';
 
@@ -13,6 +13,19 @@ export function useExpenses(params: expensesRepo.ExpenseListParams = {}) {
   return useQuery({
     queryKey: ['expenses', params],
     queryFn: () => expensesRepo.getAllExpenses(params),
+  });
+}
+
+export function useInfiniteExpenses(params: expensesRepo.ExpenseListParams = {}, pageSize = 30) {
+  return useInfiniteQuery({
+    queryKey: ['expenses', 'infinite', params, pageSize],
+    queryFn: ({ pageParam = 0 }) =>
+      expensesRepo.getExpensesPaginated({ ...params, offset: pageParam, limit: pageSize }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) => {
+      if (!lastPage.hasMore) return undefined;
+      return allPages.length * pageSize;
+    },
   });
 }
 

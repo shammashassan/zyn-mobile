@@ -17,7 +17,8 @@ export async function getAllCustomers(params: { search?: string; sort?: Customer
 }
 
 export async function getCustomerById(id: string) {
-  return db.select().from(customers).where(eq(customers.id, id)).get();
+  const result = db.select().from(customers).where(eq(customers.id, id)).get();
+  return result ?? null;
 }
 
 export async function createCustomer(data: Omit<NewCustomer, 'id' | 'createdAt' | 'updatedAt' | 'balance'>) {
@@ -36,6 +37,10 @@ export async function updateCustomer(id: string, data: Partial<NewCustomer>) {
     .where(eq(customers.id, id))
     .returning()
     .get();
+}
+
+export async function deleteCustomer(id: string) {
+  return db.delete(customers).where(eq(customers.id, id)).run();
 }
 
 export async function getCustomerSales(customerId: string) {

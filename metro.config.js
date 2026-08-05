@@ -7,4 +7,7 @@ const config = getDefaultConfig(__dirname);
 // bundled source (see babel.config.js's inline-import plugin).
 config.resolver.sourceExts.push('sql');
 
+// Expo SQLite web support requires bundling wa-sqlite.wasm as an asset
+config.resolver.assetExts.push('wasm');
+
 module.exports = withNativeWind(config, { input: './global.css' });

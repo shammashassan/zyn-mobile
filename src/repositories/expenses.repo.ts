@@ -9,14 +9,16 @@ export async function getAllExpenseCategories() {
 
 export interface ExpenseListParams {
   categoryId?: string;
+  search?: string;
   fromDate?: number;
   toDate?: number;
 }
 
 export async function getAllExpenses(params: ExpenseListParams = {}) {
-  const { categoryId, fromDate, toDate } = params;
+  const { categoryId, search, fromDate, toDate } = params;
   const conditions = [];
   if (categoryId) conditions.push(eq(expenses.categoryId, categoryId));
+  if (search) conditions.push(sql`${expenses.description} LIKE ${`%${search}%`}`);
   if (fromDate) conditions.push(gte(expenses.date, fromDate));
   if (toDate) conditions.push(lte(expenses.date, toDate));
 
@@ -27,8 +29,45 @@ export async function getAllExpenses(params: ExpenseListParams = {}) {
     .orderBy(desc(expenses.date));
 }
 
+export async function getExpensesPaginated(params: ExpenseListParams & { limit?: number; offset?: number } = {}) {
+  const { categoryId, search, fromDate, toDate, limit = 30, offset = 0 } = params;
+  const conditions = [];
+  if (categoryId) conditions.push(eq(expenses.categoryId, categoryId));
+  if (search && search.trim()) {
+    const q = `%${search.trim().toLowerCase()}%`;
+    conditions.push(sql`lower(${expenses.description}) LIKE ${q}`);
+  }
+  if (fromDate) conditions.push(gte(expenses.date, fromDate));
+  if (toDate) conditions.push(lte(expenses.date, toDate));
+
+  const whereClause = conditions.length ? and(...conditions) : undefined;
+
+  const items = await db
+    .select()
+    .from(expenses)
+    .where(whereClause)
+    .orderBy(desc(expenses.date))
+    .limit(limit)
+    .offset(offset);
+
+  const countRow = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(expenses)
+    .where(whereClause)
+    .get();
+
+  const totalCount = countRow?.count ?? 0;
+
+  return {
+    items,
+    totalCount,
+    hasMore: offset + items.length < totalCount,
+  };
+}
+
 export async function getExpenseById(id: string) {
-  return db.select().from(expenses).where(eq(expenses.id, id)).get();
+  const result = db.select().from(expenses).where(eq(expenses.id, id)).get();
+  return result ?? null;
 }
 
 export async function createExpense(data: Omit<NewExpense, 'id' | 'createdAt' | 'updatedAt'>) {

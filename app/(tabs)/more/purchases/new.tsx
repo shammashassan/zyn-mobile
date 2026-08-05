@@ -2,28 +2,35 @@ import * as React from 'react';
 import { useState } from 'react';
 import { View, Pressable, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { X, Search, Plus, Trash2, CheckCircle2 } from 'lucide-react-native';
+import { X, Trash2, CheckCircle2, Factory, ArrowRight, ShieldCheck } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-
 import { Card } from '@/components/ui/card';
+import { Icon } from '@/components/ui/icon';
+import { Combobox } from '@/components/ui/combobox';
 import { PrintActionSheet } from '@/components/shared/print-action-sheet';
 import { useSuppliers, useCreateSupplier } from '@/hooks/useSuppliers';
 import { useProducts } from '@/hooks/useProducts';
 import { useCreatePurchase, usePurchase } from '@/hooks/usePurchases';
 import { usePrintPurchaseReceipt, useSharePurchasePDF } from '@/hooks/usePrinting';
 import { useSettings } from '@/hooks/useSettings';
+import { useTranslation } from '@/lib/i18n';
 import { formatMoney } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 import type { PurchaseLine } from '@/repositories/purchases.repo';
+import { validatePurchaseOrder } from '@/components/purchases/purchase-summary';
+import { useFormBackHandler } from '@/hooks/useFormBackHandler';
+import { PageHeader } from '@/components/shared/page-header';
 
 type PaymentMethod = 'cash' | 'card' | 'transfer' | 'credit';
 
 export default function NewPurchase() {
+  const { t } = useTranslation();
   const { supplierId: presetSupplierId } = useLocalSearchParams<{ supplierId?: string }>();
   const { data: settings } = useSettings();
+  useFormBackHandler('/more/purchases');
   const symbol = settings?.currency_symbol ?? '₹';
 
   const [supplierId, setSupplierId] = useState<string | null>(presetSupplierId ?? null);
@@ -51,10 +58,7 @@ export default function NewPurchase() {
 
   const selectedSupplier = suppliers?.find((s) => s.id === supplierId);
   const subtotal = items.reduce((sum, i) => sum + i.unitCost * i.quantity, 0);
-
-  const filteredProducts = (allProducts ?? []).filter((p) =>
-    productSearch ? p.name.toLowerCase().includes(productSearch.toLowerCase()) : false,
-  );
+  const validation = validatePurchaseOrder({ supplierId, itemsCount: items.length });
 
   function addProduct(product: NonNullable<typeof allProducts>[number]) {
     setItems((prev) => {
@@ -100,9 +104,9 @@ export default function NewPurchase() {
   }
 
   async function savePurchase() {
-    if (!supplierId || items.length === 0) return;
+    if (!validation.valid || !supplierId) return;
     const supplierName = selectedSupplier?.name ?? newSupplierName;
-    const paid = paymentMethod === 'credit' ? 0 : parseFloat(amountPaid) || 0;
+    const paid = paymentMethod === 'credit' ? 0 : parseFloat(amountPaid) || subtotal;
 
     const purchase = await createPurchase.mutateAsync({
       supplierId,
@@ -120,18 +124,34 @@ export default function NewPurchase() {
     return (
       <Screen>
         <View className="flex-1 items-center justify-center px-6">
-          <CheckCircle2 size={64} color="#16a34a" />
-          <Text className="text-2xl font-bold mt-4">Purchase Saved</Text>
-          <Text className="text-neutral-500 mt-1">{createdPurchase.purchaseNumber}</Text>
-          <Text className="text-3xl font-bold mt-4">{formatMoney(createdPurchase.total, symbol)}</Text>
-          <Text className="text-neutral-500 mt-1">Stock updated ✓</Text>
+          <View className="h-20 w-20 rounded-full bg-primary/10 items-center justify-center mb-4">
+            <Icon as={CheckCircle2} size={52} className="text-primary" />
+          </View>
+          <Text className="text-2xl font-bold text-foreground text-center">
+            {t('purchases.purchaseOrderSaved')}
+          </Text>
+          <Text className="text-sm font-medium text-muted-foreground mt-1">
+            {createdPurchase.purchaseNumber}
+          </Text>
 
-          <View className="flex-row gap-3 mt-10 w-full">
-            <Button variant="outline" className="flex-1" onPress={() => router.replace('/more/purchases')}>
-              <Text>Done</Text>
+          <View style={{ maxWidth: 320 }} className="my-6 w-full items-center rounded-3xl bg-muted px-8 py-5 border border-border">
+            <Text className="text-xs uppercase font-bold tracking-wider text-muted-foreground mb-1">
+              {t('purchases.totalOrderSpend')}
+            </Text>
+            <Text className="text-3xl font-extrabold text-primary">
+              {formatMoney(createdPurchase.total, symbol)}
+            </Text>
+            <View className="mt-2 rounded-full bg-primary/10 px-3 py-1">
+              <Text className="text-xs font-bold text-primary">{t('purchases.stockUpdated')}</Text>
+            </View>
+          </View>
+
+          <View style={{ maxWidth: 320 }} className="flex-row gap-3 mt-4 w-full">
+            <Button variant="outline" className="flex-1 min-h-[60px] py-3 rounded-2xl border-border" onPress={() => router.replace('/more/purchases')}>
+              <Text className="font-semibold text-center text-foreground">{t('purchases.done')}</Text>
             </Button>
-            <Button className="flex-1" onPress={() => setShowPrintSheet(true)}>
-              <Text>Print / Share</Text>
+            <Button className="flex-1 min-h-[60px] py-3 rounded-2xl bg-primary" onPress={() => setShowPrintSheet(true)}>
+              <Text className="font-semibold text-primary-foreground text-center">{t('purchases.printOrShare')}</Text>
             </Button>
           </View>
         </View>
@@ -146,7 +166,7 @@ export default function NewPurchase() {
               await printReceipt.mutateAsync(createdPurchase);
               setShowPrintSheet(false);
             } catch {
-              // PrintActionSheet already communicates disabled state when no printer is connected
+              // PrintActionSheet handles feedback
             }
           }}
           onSharePDF={async () => {
@@ -158,166 +178,210 @@ export default function NewPurchase() {
     );
   }
 
+  const validationButtonText = validation.valid
+    ? t('purchases.saveAndReceiveStock')
+    : validation.reason === 'Select a supplier'
+      ? t('purchases.selectSupplierError')
+      : validation.reason === 'Add at least one product'
+        ? t('purchases.addProductError')
+        : validation.reason;
+
   return (
     <Screen>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
-        <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
-          <Text className="text-lg font-semibold">New Purchase</Text>
-          <Pressable onPress={() => router.replace('/more/purchases')} className="p-2">
-            <X size={20} color="#64748b" />
-          </Pressable>
-        </View>
+        <PageHeader
+          title={t('purchases.newPurchaseOrder')}
+          showBack
+          onBack={() => router.replace('/more/purchases')}
+          className="border-b border-border pb-3"
+        />
 
-        <ScrollView className="flex-1 px-4" keyboardShouldPersistTaps="handled">
-          <Text className="text-sm font-medium mb-2 text-neutral-700">Supplier</Text>
-          {selectedSupplier ? (
-            <Card className="mb-4 flex-row items-center justify-between">
-              <Text className="font-medium">{selectedSupplier.name}</Text>
-              <Pressable onPress={() => setSupplierId(null)}>
-                <Text className="text-primary text-sm">Change</Text>
-              </Pressable>
-            </Card>
-          ) : (
-            <>
-              <View className="flex-row items-center rounded-input border border-border dark:border-border-dark bg-white dark:bg-surface-dark px-3 mb-2">
-                <Search size={16} color="#64748b" />
+        <ScrollView className="flex-1 px-4 pt-4" keyboardShouldPersistTaps="handled">
+          {/* Supplier Combobox */}
+          <Combobox
+            label={t('purchases.supplierVendor')}
+            placeholder={t('purchases.searchVendorPlaceholder')}
+            searchPlaceholder={t('purchases.typeVendorName')}
+            value={supplierId}
+            items={suppliers ?? []}
+            getItemValue={(s) => s.id}
+            getItemLabel={(s) => s.name}
+            getItemSubtitle={(s) => (s.phone ? `${t('common.phone')}: ${s.phone}` : undefined)}
+            onSelect={(supplier) => setSupplierId(supplier?.id ?? null)}
+            onSearchChange={setSupplierSearch}
+            searchQuery={supplierSearch}
+            emptyText={t('purchases.noRegisteredSuppliers')}
+            quickAddLabel={t('purchases.addNewSupplier')}
+            onQuickAdd={() => setShowNewSupplier(true)}
+          />
+
+          {showNewSupplier && (
+            <Card className="p-3 rounded-2xl border border-border mb-4 bg-card">
+              <Text className="text-xs font-bold text-muted-foreground mb-2">{t('purchases.addNewVendor')}</Text>
+              <View className="flex-row gap-2">
                 <Input
-                  placeholder="Search supplier..."
-                  value={supplierSearch}
-                  onChangeText={setSupplierSearch}
-                  className="border-0 bg-transparent flex-1 h-11"
+                  value={newSupplierName}
+                  onChangeText={setNewSupplierName}
+                  placeholder={t('purchases.vendorCompanyName')}
+                  className="flex-1 h-11 rounded-xl"
                 />
+                <Button className="h-11 rounded-xl bg-primary px-4" onPress={addNewSupplier} loading={createSupplier.isPending}>
+                  <Text className="font-bold text-primary-foreground">{t('common.add')}</Text>
+                </Button>
               </View>
-              {(suppliers ?? []).slice(0, 5).map((s) => (
-                <Pressable key={s.id} onPress={() => setSupplierId(s.id)} className="py-2 border-b border-border dark:border-border-dark">
-                  <Text>{s.name}</Text>
-                </Pressable>
-              ))}
-              {!showNewSupplier ? (
-                <Pressable onPress={() => setShowNewSupplier(true)} className="py-3">
-                  <Text className="text-primary font-medium">+ New Supplier</Text>
-                </Pressable>
-              ) : (
-                <View className="flex-row gap-2 mb-4 mt-2">
-                  <Input
-                    value={newSupplierName}
-                    onChangeText={setNewSupplierName}
-                    placeholder="Supplier name"
-                    className="flex-1"
-                  />
-                  <Button size="sm" onPress={addNewSupplier} loading={createSupplier.isPending}>
-                    <Text>Add</Text>
-                  </Button>
-                </View>
-              )}
-            </>
+            </Card>
           )}
 
-          <Text className="text-sm font-medium mb-2 mt-4 text-neutral-700">Items</Text>
-          <View className="flex-row items-center rounded-input border border-border dark:border-border-dark bg-white dark:bg-surface-dark px-3 mb-2">
-            <Search size={16} color="#64748b" />
-            <Input
-              placeholder="Search product to add..."
-              value={productSearch}
-              onChangeText={setProductSearch}
-              className="border-0 bg-transparent flex-1 h-11"
-            />
-          </View>
-          {productSearch.length > 0 &&
-            filteredProducts.slice(0, 5).map((p) => (
-              <Pressable
-                key={p.id}
-                onPress={() => addProduct(p)}
-                className="flex-row items-center justify-between py-2 border-b border-border dark:border-border-dark"
-              >
-                <Text>{p.name}</Text>
-                <Plus size={16} color="#2563eb" />
-              </Pressable>
-            ))}
+          {/* Product Items Selection Combobox */}
+          <Combobox
+            label={t('purchases.purchaseLineItems', { count: items.length })}
+            placeholder={t('purchases.searchProductPlaceholder')}
+            searchPlaceholder={t('products.searchPlaceholder')}
+            value={null}
+            items={allProducts ?? []}
+            getItemValue={(p) => p.id}
+            getItemLabel={(p) => p.name}
+            getItemSubtitle={(p) => `${t('purchases.cost')}: ${formatMoney(p.costPrice, symbol)} | ${t('products.inStock')}: ${p.stockQuantity} ${p.unit}`}
+            getItemBadge={(p) => p.unit}
+            onSelect={(product) => {
+              if (product) addProduct(product);
+            }}
+            onSearchChange={setProductSearch}
+            searchQuery={productSearch}
+            emptyText={t('purchases.noMatchingProducts')}
+          />
 
           {items.map((item) => (
-            <Card key={item.productId} className="mt-2">
-              <View className="flex-row items-center justify-between mb-2">
-                <Text className="font-medium flex-1" numberOfLines={1}>
+            <Card key={item.productId} className="mb-3 rounded-3xl p-4 border border-border bg-card">
+              <View className="flex-row items-center justify-between mb-2 pb-2 border-b border-border">
+                <Text className="font-bold text-base text-foreground flex-1" numberOfLines={1}>
                   {item.productName}
                 </Text>
-                <Pressable onPress={() => removeLine(item.productId)}>
-                  <Trash2 size={16} color="#dc2626" />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t('common.delete')} ${item.productName}`}
+                  onPress={() => removeLine(item.productId)}
+                  className="p-1"
+                >
+                  <Icon as={Trash2} size={18} className="text-destructive" />
                 </Pressable>
               </View>
-              <View className="flex-row gap-2">
+
+              <View className="flex-row items-center gap-3">
                 <View className="flex-1">
-                  <Text className="text-xs text-neutral-500 mb-1">Qty ({item.unit})</Text>
+                  <Text className="text-[11px] font-semibold text-muted-foreground mb-1">{t('purchases.qtyWithUnit', { unit: item.unit })}</Text>
                   <Input
                     value={String(item.quantity)}
                     onChangeText={(v) => updateLine(item.productId, { quantity: parseFloat(v) || 0 })}
                     keyboardType="decimal-pad"
-                    className="h-10"
+                    className="h-11 rounded-xl bg-muted border border-border px-3 text-sm font-medium"
                   />
                 </View>
+
                 <View className="flex-1">
-                  <Text className="text-xs text-neutral-500 mb-1">Unit Cost</Text>
+                  <Text className="text-[11px] font-semibold text-muted-foreground mb-1">{t('purchases.unitCostWithSymbol', { symbol })}</Text>
                   <Input
                     value={String(item.unitCost)}
                     onChangeText={(v) => updateLine(item.productId, { unitCost: parseFloat(v) || 0 })}
                     keyboardType="decimal-pad"
-                    className="h-10"
+                    className="h-11 rounded-xl bg-muted border border-border px-3 text-sm font-medium"
                   />
                 </View>
-                <View className="w-20 items-end justify-end pb-2">
-                  <Text className="font-semibold">{formatMoney(item.unitCost * item.quantity, symbol)}</Text>
+
+                <View className="w-24 items-end justify-end pb-1">
+                  <Text className="text-[10px] font-bold text-muted-foreground uppercase">{t('common.subtotal')}</Text>
+                  <Text className="font-extrabold text-sm text-primary">
+                    {formatMoney(item.unitCost * item.quantity, symbol)}
+                  </Text>
                 </View>
               </View>
             </Card>
           ))}
 
-          {items.length > 0 && (
-            <View className="flex-row justify-between mt-3 mb-4">
-              <Text className="font-semibold">Subtotal</Text>
-              <Text className="font-bold">{formatMoney(subtotal, symbol)}</Text>
-            </View>
-          )}
-
-          <Text className="text-sm font-medium mb-2 mt-2 text-neutral-700">Payment</Text>
+          {/* Payment Method Section */}
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 mt-2 px-1">
+            {t('purchases.paymentSettlement')}
+          </Text>
           <View className="flex-row gap-2 mb-4">
-            {(['cash', 'card', 'transfer', 'credit'] as PaymentMethod[]).map((m) => (
-              <Pressable
-                key={m}
-                onPress={() => setPaymentMethod(m)}
-                className={cn(
-                  'flex-1 items-center rounded-btn border py-2.5 capitalize',
-                  paymentMethod === m ? 'border-primary bg-primary-light' : 'border-border',
-                )}
-              >
-                <Text className={cn('text-xs', paymentMethod === m && 'text-primary font-semibold')}>{m}</Text>
-              </Pressable>
-            ))}
+            {(['cash', 'card', 'transfer', 'credit'] as PaymentMethod[]).map((m) => {
+              const label =
+                m === 'cash'
+                  ? t('sales.cash')
+                  : m === 'card'
+                    ? t('sales.card')
+                    : m === 'transfer'
+                      ? t('purchases.transfer')
+                      : t('sales.credit');
+              return (
+                <Pressable
+                  key={m}
+                  onPress={() => setPaymentMethod(m)}
+                  className={cn( 'flex-1 items-center justify-center rounded-2xl border py-3 capitalize', paymentMethod === m ? 'border-primary bg-primary/10' : 'border-border bg-card' )}
+                >
+                  <Text
+                    className={cn( 'text-xs font-semibold', paymentMethod === m ? 'text-primary font-bold' : 'text-muted-foreground' )}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
-          {paymentMethod !== 'credit' && (
-            <>
-              <Text className="text-sm font-medium mb-2 text-neutral-700">Amount Paid</Text>
+          {paymentMethod === 'credit' ? (
+            <View className="rounded-2xl px-4 py-3.5 mb-4 flex-row items-center gap-3 bg-warning/10 border border-warning/20">
+              <Icon as={ShieldCheck} size={20} className="text-warning" />
+              <Text className="text-xs font-medium text-warning flex-1">
+                {t('purchases.creditBilledNotice', {
+                  amount: formatMoney(subtotal, symbol),
+                  supplier: selectedSupplier?.name ?? t('purchases.supplier'),
+                })}
+              </Text>
+            </View>
+          ) : (
+            <View className="mb-4">
+              <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1 px-1">
+                {t('purchases.amountPaid')}
+              </Text>
               <Input
                 value={amountPaid}
                 onChangeText={setAmountPaid}
                 keyboardType="decimal-pad"
-                placeholder={formatMoney(subtotal, symbol)}
-                className="mb-4"
+                placeholder={`${symbol} ${subtotal > 0 ? subtotal : '0.00'}`}
+                className="h-12 rounded-2xl bg-card border border-border px-4 text-sm font-medium"
               />
-            </>
+            </View>
           )}
 
-          <Text className="text-sm font-medium mb-2 text-neutral-700">Note (optional)</Text>
-          <Input value={notes} onChangeText={setNotes} className="mb-8" />
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1 px-1">
+            {t('purchases.notesOptional')}
+          </Text>
+          <Input
+            value={notes}
+            onChangeText={setNotes}
+            placeholder={t('purchases.notesPlaceholder')}
+            className="h-12 rounded-2xl bg-card border border-border px-4 text-sm font-medium mb-8"
+          />
         </ScrollView>
 
-        <View className="px-4 pb-6 pt-3 border-t border-border dark:border-border-dark">
+        {/* Sticky Footer Action Bar */}
+        <View className="px-4 pb-6 pt-3 border-t border-border bg-background">
+          <View className="flex-row items-center justify-between mb-2">
+            <Text className="text-xs font-medium text-muted-foreground">{t('purchases.orderSubtotal')}</Text>
+            <Text className="text-xl font-extrabold text-foreground">
+              {formatMoney(subtotal, symbol)}
+            </Text>
+          </View>
           <Button
             onPress={savePurchase}
             loading={createPurchase.isPending}
-            disabled={!supplierId || items.length === 0}
+            disabled={!validation.valid}
+            className="min-h-[60px] py-3 rounded-2xl bg-primary flex-row items-center justify-center gap-2"
           >
-            <Text>Save Purchase ✓</Text>
+            <Text className="text-base font-bold text-primary-foreground text-center">
+              {validationButtonText}
+            </Text>
+            {validation.valid && <Icon as={ArrowRight} size={18} className="text-primary-foreground" />}
           </Button>
         </View>
       </KeyboardAvoidingView>

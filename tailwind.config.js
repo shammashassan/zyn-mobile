@@ -9,59 +9,79 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        foreground: {
-          DEFAULT: '#0f172a',
-          dark: '#f8fafc',
-        },
-        muted: {
-          DEFAULT: '#f1f5f9',
-          dark: '#1e293b',
-          foreground: '#64748b',
-          'foreground-dark': '#94a3b8',
-        },
+        background: 'hsl(var(--background) / <alpha-value>)',
+        foreground: 'hsl(var(--foreground) / <alpha-value>)',
         card: {
-          DEFAULT: '#ffffff',
-          dark: '#1e293b',
-          foreground: '#0f172a',
-          'foreground-dark': '#f8fafc',
+          DEFAULT: 'hsl(var(--card) / <alpha-value>)',
+          foreground: 'hsl(var(--card-foreground) / <alpha-value>)',
+          dark: '#111114',
+          'foreground-dark': '#fafafa',
         },
-        input: {
-          DEFAULT: '#ffffff',
-          dark: '#1e293b',
+        popover: {
+          DEFAULT: 'hsl(var(--popover) / <alpha-value>)',
+          foreground: 'hsl(var(--popover-foreground) / <alpha-value>)',
         },
         primary: {
-          DEFAULT: '#2563eb',
-          light: '#eff6ff',
-          dark: '#1d4ed8',
-          foreground: '#ffffff',
+          DEFAULT: 'hsl(var(--primary) / <alpha-value>)',
+          light: '#ecfdf5',
+          dark: '#059669',
+          foreground: 'hsl(var(--primary-foreground) / <alpha-value>)',
         },
-        success: '#16a34a',
-        warning: '#d97706',
-        danger: '#dc2626',
+        secondary: {
+          DEFAULT: 'hsl(var(--secondary) / <alpha-value>)',
+          foreground: 'hsl(var(--secondary-foreground) / <alpha-value>)',
+        },
+        muted: {
+          DEFAULT: 'hsl(var(--muted) / <alpha-value>)',
+          dark: '#18181b',
+          foreground: 'hsl(var(--muted-foreground) / <alpha-value>)',
+          'foreground-dark': '#a1a1aa',
+        },
+        accent: {
+          DEFAULT: 'hsl(var(--accent) / <alpha-value>)',
+          foreground: 'hsl(var(--accent-foreground) / <alpha-value>)',
+        },
+        destructive: {
+          DEFAULT: 'hsl(var(--destructive) / <alpha-value>)',
+          foreground: 'hsl(var(--destructive-foreground) / <alpha-value>)',
+        },
+        border: {
+          DEFAULT: 'hsl(var(--border) / <alpha-value>)',
+          dark: '#27272a',
+        },
+        input: {
+          DEFAULT: 'hsl(var(--input) / <alpha-value>)',
+          dark: '#27272a',
+        },
+        ring: 'hsl(var(--ring) / <alpha-value>)',
+        warning: {
+          DEFAULT: 'hsl(var(--warning) / <alpha-value>)',
+          foreground: 'hsl(var(--warning-foreground) / <alpha-value>)',
+        },
+        success: {
+          DEFAULT: 'hsl(var(--primary) / <alpha-value>)',
+          foreground: 'hsl(var(--primary-foreground) / <alpha-value>)',
+        },
+        danger: {
+          DEFAULT: 'hsl(var(--destructive) / <alpha-value>)',
+          foreground: 'hsl(var(--destructive-foreground) / <alpha-value>)',
+        },
         neutral: {
-          50: '#f8fafc',
-          100: '#f1f5f9',
-          200: '#e2e8f0',
-          300: '#cbd5e1',
-          500: '#64748b',
-          700: '#334155',
-          900: '#0f172a',
+          50: '#fafafa',
+          100: '#f4f4f5',
+          200: '#e4e4e7',
+          300: '#d4d4d8',
+          500: '#71717a',
+          700: '#3f3f46',
+          900: '#18181b',
         },
         surface: {
           DEFAULT: '#ffffff',
-          dark: '#131927',
-        },
-        background: {
-          DEFAULT: '#f8fafc',
-          dark: '#0b0f19',
-        },
-        border: {
-          DEFAULT: '#e2e8f0',
-          dark: '#1e293b',
+          dark: '#111114',
         },
       },
       borderRadius: {
-        card: '20px',
+        card: 'var(--radius)',
         btn: '14px',
         input: '12px',
       },

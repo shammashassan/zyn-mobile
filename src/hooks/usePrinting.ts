@@ -31,11 +31,31 @@ export function useShareSalePDF() {
   });
 }
 
+export function useViewSalePDF() {
+  return useMutation({
+    mutationFn: async (sale: SaleWithItems) => {
+      const uri = await pdfService.generateSalePDF(sale);
+      await pdfService.viewPDF(uri);
+      return uri;
+    },
+  });
+}
+
 export function useSharePurchasePDF() {
   return useMutation({
     mutationFn: async (purchase: PurchaseWithItems) => {
       const uri = await pdfService.generatePurchasePDF(purchase);
       await pdfService.sharePDF(uri, `Purchase ${purchase.purchaseNumber}`);
+      return uri;
+    },
+  });
+}
+
+export function useViewPurchasePDF() {
+  return useMutation({
+    mutationFn: async (purchase: PurchaseWithItems) => {
+      const uri = await pdfService.generatePurchasePDF(purchase);
+      await pdfService.viewPDF(uri);
       return uri;
     },
   });

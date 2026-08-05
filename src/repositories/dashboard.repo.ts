@@ -38,7 +38,7 @@ export async function getDashboardKpis(): Promise<DashboardKpis> {
 
   const lowStockRows = await db.select().from(products);
   const lowStockCount = lowStockRows.filter(
-    (p) => p.isActive && p.stockQuantity > 0 && p.stockQuantity <= (p.lowStockAlert ?? 5),
+    (p) => p.isActive && p.stockQuantity <= (p.lowStockAlert ?? 5),
   ).length;
 
   return {

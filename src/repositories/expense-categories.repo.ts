@@ -3,7 +3,7 @@ import { expenseCategories } from '@/db/schema';
 import { uuid } from '@/lib/uuid';
 
 const DEFAULTS: { name: string; icon: string; color: string }[] = [
-  { name: 'Rent', icon: 'home', color: '#2563eb' },
+  { name: 'Rent', icon: 'home', color: '#059669' },
   { name: 'Utilities', icon: 'zap', color: '#d97706' },
   { name: 'Transport', icon: 'truck', color: '#16a34a' },
   { name: 'Maintenance', icon: 'wrench', color: '#64748b' },

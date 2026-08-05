@@ -1,10 +1,23 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as salesRepo from '@/repositories/sales.repo';
 
 export function useSales(params: salesRepo.SaleListParams = {}) {
   return useQuery({
     queryKey: ['sales', params],
     queryFn: () => salesRepo.getAllSales(params),
+  });
+}
+
+export function useInfiniteSales(params: salesRepo.SaleListParams = {}, pageSize = 30) {
+  return useInfiniteQuery({
+    queryKey: ['sales', 'infinite', params, pageSize],
+    queryFn: ({ pageParam = 0 }) =>
+      salesRepo.getSalesPaginated({ ...params, offset: pageParam, limit: pageSize }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) => {
+      if (!lastPage.hasMore) return undefined;
+      return allPages.length * pageSize;
+    },
   });
 }
 

@@ -1,6 +1,6 @@
-import { gte, lte, and, eq } from 'drizzle-orm';
+import { gte, lte, and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { sales, saleItems, expenses, expenseCategories, products, salaryPayments, employees } from '@/db/schema';
+import { sales, saleItems, expenses, expenseCategories, products, salaryPayments, employees, suppliers } from '@/db/schema';
 
 export interface SalesSummaryReport {
   periodFrom: number;
@@ -71,10 +71,19 @@ export async function getProfitLossReport(periodFrom: number, periodTo: number):
 
   let revenue = 0;
   let cogs = 0;
-  for (const s of saleRows) {
-    revenue += s.total;
-    const items = await db.select().from(saleItems).where(eq(saleItems.saleId, s.id));
-    cogs += items.reduce((sum, i) => sum + i.costPrice * i.quantity, 0);
+  if (saleRows.length > 0) {
+    const saleIds = saleRows.map((s) => s.id);
+    const items = await db
+      .select({ costPrice: saleItems.costPrice, quantity: saleItems.quantity })
+      .from(saleItems)
+      .where(inArray(saleItems.saleId, saleIds));
+
+    for (const s of saleRows) {
+      revenue += s.total;
+    }
+    for (const i of items) {
+      cogs += i.costPrice * i.quantity;
+    }
   }
 
   const expenseRows = await db
@@ -140,6 +149,7 @@ export async function getExpenseReport(periodFrom: number, periodTo: number): Pr
     .from(expenses)
     .where(and(gte(expenses.date, periodFrom), lte(expenses.date, periodTo)));
   const categories = await db.select().from(expenseCategories);
+  const allSuppliers = await db.select().from(suppliers);
 
   const byCategory = new Map<string, number>();
   const bySupplier = new Map<string, number>();
@@ -150,7 +160,8 @@ export async function getExpenseReport(periodFrom: number, periodTo: number): Pr
     const catName = categories.find((c) => c.id === e.categoryId)?.name ?? 'Uncategorized';
     byCategory.set(catName, (byCategory.get(catName) ?? 0) + e.amount);
     if (e.supplierId) {
-      bySupplier.set(e.supplierId, (bySupplier.get(e.supplierId) ?? 0) + e.amount);
+      const supName = allSuppliers.find((s) => s.id === e.supplierId)?.name ?? 'Unknown Supplier';
+      bySupplier.set(supName, (bySupplier.get(supName) ?? 0) + e.amount);
     }
   }
 

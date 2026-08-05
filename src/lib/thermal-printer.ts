@@ -87,8 +87,14 @@ export async function printDocument(
       documents: [content],
     });
     console.log('[ThermalPrinter] printReceipt result:', JSON.stringify(result));
+    if (result && result.success === false) {
+      throw new Error(`Connection to printer failed (${targetAddress}). Ensure the printer is powered on, in range, and paired via Bluetooth.`);
+    }
   } catch (err: any) {
     console.error('[ThermalPrinter] printReceipt error:', err);
-    throw new Error(err?.message || 'Could not send document to printer');
+    // If the error already has a friendly message (e.g. from the result.success check above),
+    // rethrow it as-is so callers see the original text rather than a double-wrapped generic.
+    if (err?.message) throw err;
+    throw new Error('Could not send document to printer. Ensure printer is powered on and paired.');
   }
 }

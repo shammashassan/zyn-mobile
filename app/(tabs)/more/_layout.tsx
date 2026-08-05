@@ -1,28 +1,36 @@
+import React from 'react';
 import { Stack } from 'expo-router';
+
+const hideTabBar = { tabBarStyle: { display: 'none' as const } } as any;
+const modalHideTabBar = { presentation: 'modal' as const, tabBarStyle: { display: 'none' as const } } as any;
 
 export default function MoreLayout() {
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+      }}
+    >
       <Stack.Screen name="index" />
-      <Stack.Screen name="customers/index" />
-      <Stack.Screen name="customers/new" options={{ presentation: 'modal' }} />
-      <Stack.Screen name="customers/[id]/index" />
-      <Stack.Screen name="customers/[id]/statement" />
-      <Stack.Screen name="suppliers/index" />
-      <Stack.Screen name="suppliers/new" options={{ presentation: 'modal' }} />
-      <Stack.Screen name="suppliers/[id]/index" />
-      <Stack.Screen name="suppliers/[id]/statement" />
-      <Stack.Screen name="purchases/index" />
-      <Stack.Screen name="purchases/new" options={{ presentation: 'modal' }} />
-      <Stack.Screen name="purchases/[id]" />
-      <Stack.Screen name="expenses/index" />
-      <Stack.Screen name="expenses/new" options={{ presentation: 'modal' }} />
-      <Stack.Screen name="expenses/[id]/edit" options={{ presentation: 'modal' }} />
-      <Stack.Screen name="salary/index" />
-      <Stack.Screen name="salary/new" options={{ presentation: 'modal' }} />
-      <Stack.Screen name="salary/[id]/index" />
-      <Stack.Screen name="salary/[id]/pay" options={{ presentation: 'modal' }} />
-      <Stack.Screen name="reports/index" />
+      <Stack.Screen name="customers/index" options={hideTabBar} />
+      <Stack.Screen name="customers/new" options={modalHideTabBar} />
+      <Stack.Screen name="customers/[id]/index" options={hideTabBar} />
+      <Stack.Screen name="customers/[id]/statement" options={hideTabBar} />
+      <Stack.Screen name="suppliers/index" options={hideTabBar} />
+      <Stack.Screen name="suppliers/new" options={modalHideTabBar} />
+      <Stack.Screen name="suppliers/[id]/index" options={hideTabBar} />
+      <Stack.Screen name="suppliers/[id]/statement" options={hideTabBar} />
+      <Stack.Screen name="purchases/index" options={hideTabBar} />
+      <Stack.Screen name="purchases/new" options={modalHideTabBar} />
+      <Stack.Screen name="purchases/[id]" options={hideTabBar} />
+      <Stack.Screen name="expenses/index" options={hideTabBar} />
+      <Stack.Screen name="expenses/new" options={modalHideTabBar} />
+      <Stack.Screen name="expenses/[id]/edit" options={modalHideTabBar} />
+      <Stack.Screen name="salary/index" options={hideTabBar} />
+      <Stack.Screen name="salary/new" options={modalHideTabBar} />
+      <Stack.Screen name="salary/[id]/index" options={hideTabBar} />
+      <Stack.Screen name="salary/[id]/pay" options={modalHideTabBar} />
+      <Stack.Screen name="reports/index" options={hideTabBar} />
     </Stack>
   );
 }

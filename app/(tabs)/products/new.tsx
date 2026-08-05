@@ -2,17 +2,20 @@ import * as React from 'react';
 import { View, Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { useColorScheme } from 'nativewind';
-import { X } from 'lucide-react-native';
+import { X, PackagePlus } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
 import { ProductForm, productToFormValues, type ProductFormValues } from '@/components/products/product-form';
 import { useCreateProduct, useNextSku } from '@/hooks/useProducts';
+import { PageHeader } from '@/components/shared/page-header';
+import { useFormBackHandler } from '@/hooks/useFormBackHandler';
+import { useTranslation } from '@/lib/i18n';
 
 export default function NewProduct() {
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
+  const { t } = useTranslation();
   const createProduct = useCreateProduct();
   const { data: nextSku } = useNextSku();
+  useFormBackHandler('/(tabs)/products');
 
   async function handleSubmit(values: ProductFormValues) {
     await createProduct.mutateAsync({
@@ -34,18 +37,18 @@ export default function NewProduct() {
 
   return (
     <Screen>
-      <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
-        <Text className="text-lg font-semibold text-neutral-900 dark:text-neutral-50">New Product</Text>
-        <Pressable onPress={() => router.replace('/(tabs)/products')} className="p-2">
-          <X size={20} color={isDark ? '#94a3b8' : '#64748b'} />
-        </Pressable>
-      </View>
+      <PageHeader
+        title={t('products.addNewProduct')}
+        subtitle={t('products.newProductSubtitle')}
+        showBack
+        onBack={() => router.back()}
+      />
       <ProductForm
         initial={productToFormValues()}
         suggestedSku={nextSku}
         onSubmit={handleSubmit}
         submitting={createProduct.isPending}
-        submitLabel="Save Product"
+        submitLabel={t('products.saveAndPublish')}
       />
     </Screen>
   );

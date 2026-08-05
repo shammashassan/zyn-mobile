@@ -66,7 +66,6 @@ export async function getLowStockProducts() {
     .where(
       and(
         eq(products.isActive, true),
-        gt(products.stockQuantity, 0),
         sql`${products.stockQuantity} <= ${products.lowStockAlert}`,
       ),
     )

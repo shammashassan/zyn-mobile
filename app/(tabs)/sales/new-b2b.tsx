@@ -1,14 +1,33 @@
 import * as React from 'react';
 import { useState, useEffect, useCallback } from 'react';
-import { View, Pressable, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import {
+  View,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+} from 'react-native';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useColorScheme } from 'nativewind';
-import { X, ChevronLeft, CheckCircle2, Search } from 'lucide-react-native';
+import {
+  X,
+  ChevronLeft,
+  CheckCircle2,
+  Calendar,
+  Building2,
+  ArrowRight,
+  ShieldCheck,
+  Receipt,
+  Phone,
+} from 'lucide-react-native';
 import { Screen, ScrollScreen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
+import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-
 import { Input } from '@/components/ui/input';
+import { Icon } from '@/components/ui/icon';
+import { Combobox } from '@/components/ui/combobox';
 import { ProductPicker } from '@/components/pos/product-picker';
 import { CartLine } from '@/components/pos/cart-line';
 import { PrintActionSheet } from '@/components/shared/print-action-sheet';
@@ -16,23 +35,36 @@ import { useCartStore } from '@/stores/cartStore';
 import { useCreateSale, useSale } from '@/hooks/useSales';
 import { useCustomers, useCustomer } from '@/hooks/useCustomers';
 import { useSettings } from '@/hooks/useSettings';
-import { usePrintSaleReceipt, useShareSalePDF } from '@/hooks/usePrinting';
+import { usePrinterConnected, usePrintSaleReceipt, useShareSalePDF } from '@/hooks/usePrinting';
 import { formatMoney } from '@/lib/currency';
 import { cn } from '@/lib/utils';
+import { format } from 'date-fns';
+import {
+  calculateDueDate,
+  formatCustomerBalanceStatus,
+  formatB2BCheckoutSummary,
+  validateB2BInvoice,
+  PaymentTerms,
+} from '@/components/pos/b2b-invoice-summary';
+
+import { useTranslation } from '@/lib/i18n';
+
+import { PageHeader } from '@/components/shared/page-header';
 
 type Step = 'cart' | 'checkout' | 'complete';
 type PaymentMethod = 'cash' | 'card' | 'transfer' | 'credit';
 
 export default function NewB2BSale() {
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
+  const { t } = useTranslation();
   const { customerId: presetCustomerId } = useLocalSearchParams<{ customerId?: string }>();
   const [step, setStep] = useState<Step>('cart');
   const [customerSearch, setCustomerSearch] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [paymentTerms, setPaymentTerms] = useState<PaymentTerms>('net_30');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('credit');
   const [amountReceived, setAmountReceived] = useState('');
   const [completedSaleId, setCompletedSaleId] = useState<string | null>(null);
   const [showPrintSheet, setShowPrintSheet] = useState(false);
+  const autoPrintAttempted = React.useRef(false);
 
   const { items, subtotal, customerId, customerName, setCustomer, clear } = useCartStore();
   const { data: presetCustomer } = useCustomer(presetCustomerId);
@@ -41,25 +73,49 @@ export default function NewB2BSale() {
   const createSale = useCreateSale();
   const { data: customers } = useCustomers({ search: customerSearch });
   const { data: completedSale } = useSale(completedSaleId ?? undefined);
+  const { data: printerConnected } = usePrinterConnected();
   const printReceipt = usePrintSaleReceipt();
   const sharePdf = useShareSalePDF();
 
+  const paymentTermsLabels: Record<PaymentTerms, string> = {
+    due_on_receipt: t('sales.dueOnReceipt'),
+    net_15: t('sales.net15'),
+    net_30: t('sales.net30'),
+  };
+
+  const b2bPaymentMethodLabels: Record<PaymentMethod, string> = {
+    credit: t('sales.credit'),
+    cash: t('sales.cash'),
+    card: t('sales.card'),
+    transfer: t('sales.transfer'),
+  };
+
   const startNewB2BSale = useCallback(() => {
     setAmountReceived('');
-    setPaymentMethod('cash');
+    setPaymentMethod('credit');
+    setPaymentTerms('net_30');
     setCompletedSaleId(null);
     setCustomerSearch('');
+    autoPrintAttempted.current = false;
     clear();
     setStep('cart');
   }, [clear]);
 
   useFocusEffect(
     useCallback(() => {
-      if (step === 'complete') {
-        startNewB2BSale();
-      }
+      return () => {
+        if (step === 'complete') {
+          startNewB2BSale();
+        }
+      };
     }, [step, startNewB2BSale])
   );
+
+  useEffect(() => {
+    if (!completedSale || !printerConnected || autoPrintAttempted.current) return;
+    autoPrintAttempted.current = true;
+    printReceipt.mutate(completedSale);
+  }, [completedSale, printerConnected, printReceipt]);
 
   useEffect(() => {
     if (presetCustomer && !customerId) {
@@ -71,6 +127,8 @@ export default function NewB2BSale() {
   const received = parseFloat(amountReceived) || 0;
   const change = paymentMethod === 'credit' ? 0 : Math.max(0, received - total);
   const selectedCustomer = customers?.find((c) => c.id === customerId);
+  const dueDate = calculateDueDate(paymentTerms);
+  const validation = validateB2BInvoice({ customerId, itemsCount: items.length });
 
   async function completeSale() {
     const sale = await createSale.mutateAsync({
@@ -99,21 +157,36 @@ export default function NewB2BSale() {
     router.replace('/(tabs)/sales');
   }
 
+  /* Step: Complete */
   if (step === 'complete') {
     return (
       <Screen>
         <View className="flex-1 items-center justify-center px-6">
-          <CheckCircle2 size={64} color="#16a34a" />
-          <Text className="text-2xl font-bold mt-4">Invoice Saved</Text>
-          <Text className="text-neutral-500 dark:text-neutral-400 mt-1">{completedSale?.saleNumber}</Text>
-          <Text className="text-3xl font-bold mt-4">{formatMoney(completedSale?.total ?? 0, symbol)}</Text>
+          <View className="h-20 w-20 rounded-full bg-primary/10 items-center justify-center mb-4">
+            <Icon as={CheckCircle2} size={52} className="text-primary" />
+          </View>
+          <Text className="text-2xl font-black text-foreground text-center">
+            {t('sales.b2bInvoiceCreated')}
+          </Text>
+          <Text className="text-sm font-semibold text-muted-foreground mt-1">
+            {completedSale?.saleNumber ?? t('sales.invoiceIssued')}
+          </Text>
 
-          <View className="flex-row gap-3 mt-10 w-full">
-            <Button variant="outline" className="flex-1" onPress={handleDone}>
-              <Text>Done</Text>
+          <Card className="w-full max-w-[320px] p-5 rounded-card bg-card border border-border my-6 items-center shadow-sm">
+            <Text className="text-xs uppercase font-extrabold tracking-wider text-muted-foreground mb-1">
+              {t('sales.invoiceTotalAmount')}
+            </Text>
+            <Text className="text-3xl font-black text-primary ">
+              {formatMoney(completedSale?.total ?? total, symbol)}
+            </Text>
+          </Card>
+
+          <View className="w-full max-w-[320px] flex-row gap-3">
+            <Button variant="outline" className="flex-1 min-h-[60px] py-3 rounded-2xl border-border" onPress={handleDone}>
+              <Text className="font-semibold text-foreground text-center">{t('common.done')}</Text>
             </Button>
-            <Button className="flex-1" onPress={() => setShowPrintSheet(true)}>
-              <Text>Print / Share</Text>
+            <Button className="flex-1 min-h-[60px] py-3 rounded-2xl bg-primary shadow-sm" onPress={() => setShowPrintSheet(true)}>
+              <Text className="font-semibold text-primary-foreground text-center">{t('sales.printOrShare')}</Text>
             </Button>
           </View>
         </View>
@@ -138,83 +211,123 @@ export default function NewB2BSale() {
     );
   }
 
+  /* Step: Checkout / Review */
   if (step === 'checkout') {
     return (
       <Screen>
+        <PageHeader
+          title={t('sales.reviewAndIssueInvoice')}
+          subtitle={t('sales.reviewInvoiceSubtitle')}
+          showBack
+          onBack={() => setStep('cart')}
+        />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
-          <View className="flex-row items-center px-4 pt-2 pb-2">
-            <Pressable onPress={() => setStep('cart')} className="p-2 -ml-2">
-              <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
-            </Pressable>
-            <Text className="text-lg font-semibold ml-1">Checkout</Text>
-          </View>
 
-          <ScrollView className="flex-1 px-6 pt-4" keyboardShouldPersistTaps="handled">
-            {selectedCustomer && (
-              <View className="mb-4 rounded-card bg-primary-light px-4 py-3">
-                <Text className="font-medium">{selectedCustomer.name}</Text>
-                {selectedCustomer.balance !== 0 && (
-                  <Text className="text-xs text-neutral-500 mt-0.5">
-                    {selectedCustomer.balance < 0
-                      ? `Owes ${formatMoney(Math.abs(selectedCustomer.balance), symbol)}`
-                      : `${formatMoney(selectedCustomer.balance, symbol)} credit`}
+          <ScrollView className="flex-1 px-4 pt-4" keyboardShouldPersistTaps="handled">
+            {/* Customer Overview Card */}
+            <Card className="p-4 rounded-card bg-card border border-border mb-4 shadow-sm">
+              <View className="flex-row items-center justify-between mb-2">
+                <View className="flex-row items-center gap-2.5 flex-1">
+                  <View className="h-10 w-10 rounded-xl bg-primary/10 items-center justify-center">
+                    <Icon as={Building2} size={20} className="text-primary" />
+                  </View>
+                  <Text className="font-bold text-base text-foreground" numberOfLines={1}>
+                    {selectedCustomer?.name ?? customerName}
                   </Text>
-                )}
+                </View>
+                <Badge variant="secondary" className="py-1 px-2.5">
+                  <Text className="text-xs font-semibold text-primary capitalize">
+                    {paymentTermsLabels[paymentTerms]}
+                  </Text>
+                </Badge>
               </View>
-            )}
 
-            <Text className="text-neutral-500 text-center">TOTAL</Text>
-            <Text className="text-4xl font-bold text-center mb-8">{formatMoney(total, symbol)}</Text>
+              {selectedCustomer && (
+                <Text className="text-xs font-medium text-muted-foreground mt-1">
+                  {formatCustomerBalanceStatus(selectedCustomer.balance, symbol)}
+                </Text>
+              )}
 
-            <Text className="text-sm font-medium mb-2 text-neutral-700">Payment</Text>
+              <View className="flex-row items-center gap-1.5 mt-3 pt-3 border-t border-border">
+                <Icon as={Calendar} size={14} className="text-muted-foreground" />
+                <Text className="text-xs font-medium text-muted-foreground">
+                  {t('sales.paymentDueDateLabel')}: <Text className="font-bold text-foreground">{format(dueDate, 'MMM dd, yyyy')}</Text>
+                </Text>
+              </View>
+            </Card>
+
+            {/* Total Highlight Card */}
+            <Card className="p-5 rounded-card bg-primary border-0 items-center mb-5 shadow-sm">
+              <Text className="text-xs font-extrabold tracking-wider text-primary-foreground/80 uppercase mb-1">
+                {t('sales.invoiceTotalAmount')}
+              </Text>
+              <Text className="text-3xl font-black text-primary-foreground">{formatMoney(total, symbol)}</Text>
+              <Text className="text-xs font-medium text-primary-foreground/80 mt-1">
+                {items.length === 1 ? t('sales.lineItemsCount_one', { count: items.length }) : t('sales.lineItemsCount_other', { count: items.length })}
+              </Text>
+            </Card>
+
+            {/* Payment Settlement Method */}
+            <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 px-1">
+              {t('sales.paymentSettlement')}
+            </Text>
             <View className="flex-row gap-2 mb-6">
-              {(['cash', 'card', 'transfer', 'credit'] as PaymentMethod[]).map((m) => (
+              {(['credit', 'cash', 'card', 'transfer'] as PaymentMethod[]).map((m) => (
                 <Pressable
                   key={m}
                   onPress={() => setPaymentMethod(m)}
-                  className={cn(
-                    'flex-1 items-center rounded-btn border py-3 capitalize',
-                    paymentMethod === m
-                      ? 'border-primary bg-primary-light'
-                      : 'border-border dark:border-border-dark',
-                  )}
+                  className={cn( 'flex-1 items-center justify-center rounded-xl border py-3 px-1 active:opacity-90', paymentMethod === m ? 'border-primary bg-primary/10' : 'border-border bg-card' )}
                 >
-                  <Text className={cn('text-xs', paymentMethod === m && 'text-primary font-semibold')}>{m}</Text>
+                  <Text
+                    className={cn( 'text-xs font-semibold capitalize text-center', paymentMethod === m ? 'text-primary' : 'text-muted-foreground' )}
+                  >
+                    {b2bPaymentMethodLabels[m]}
+                  </Text>
                 </Pressable>
               ))}
             </View>
 
             {paymentMethod === 'credit' ? (
-              <View className="rounded-card bg-warning/10 px-4 py-3 mb-4">
-                <Text className="text-warning font-medium">
-                  Customer owes {formatMoney(total, symbol)} (added to balance)
+              <View className="rounded-2xl p-4 mb-6 flex-row items-center gap-3 bg-warning/10 border border-warning/20">
+                <Icon as={ShieldCheck} size={20} className="text-warning" />
+                <Text className="text-xs font-medium text-warning flex-1">
+                  {t('sales.creditBilledNotice', {
+                    total: formatMoney(total, symbol),
+                    name: customerName,
+                    date: format(dueDate, 'MMM d, yyyy'),
+                  })}
                 </Text>
               </View>
             ) : (
-              <>
-                <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Amount Received</Text>
+              <View className="mb-6">
+                <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground px-1 mb-2">
+                  {t('sales.amountReceived')}
+                </Text>
                 <Input
                   placeholder={`${symbol} 0`}
                   value={amountReceived}
                   onChangeText={setAmountReceived}
                   keyboardType="decimal-pad"
-                  className="text-xl h-14 mb-3"
+                  className="text-xl h-14 rounded-2xl bg-card px-4 mb-3"
                 />
-                <View className="flex-row justify-between">
-                  <Text className="text-neutral-500 dark:text-neutral-400">Change</Text>
-                  <Text className="font-semibold">{formatMoney(change, symbol)}</Text>
+                <View className="flex-row justify-between items-center px-1">
+                  <Text className="text-xs font-medium text-muted-foreground">{t('sales.changeDue')}</Text>
+                  <Text className="text-base font-bold text-foreground">
+                    {formatMoney(change, symbol)}
+                  </Text>
                 </View>
-              </>
+              </View>
             )}
           </ScrollView>
 
-          <View className="px-6 pb-6">
+          <View className="px-4 pb-6 pt-3 border-t border-border bg-card">
             <Button
               onPress={completeSale}
               loading={createSale.isPending}
               disabled={paymentMethod !== 'credit' && received < total}
+              className="min-h-[60px] py-3 rounded-2xl bg-primary shadow-sm"
             >
-              <Text>Save Invoice</Text>
+              <Text className="text-base font-bold text-primary-foreground text-center">{t('sales.confirmAndIssueInvoice')}</Text>
             </Button>
           </View>
         </KeyboardAvoidingView>
@@ -224,80 +337,165 @@ export default function NewB2BSale() {
 
   return (
     <Screen>
-      <View className="flex-row items-center justify-between px-4 pt-2 pb-2">
-        <Text className="text-lg font-semibold">New B2B Sale</Text>
-        <Pressable
-          onPress={() => {
-            clear();
-            router.replace('/(tabs)/sales');
-          }}
-          className="p-2"
-        >
-          <X size={20} color={isDark ? '#94a3b8' : '#64748b'} />
-        </Pressable>
-      </View>
+      <PageHeader
+        title={t('sales.b2bWholesaleInvoice')}
+        subtitle={t('sales.b2bSubtitle')}
+        showBack
+        onBack={() => {
+          clear();
+          router.replace('/(tabs)/sales');
+        }}
+      />
 
-      <ScrollScreen contentContainerClassName="px-4">
-        <Text className="text-sm font-medium mb-2 text-neutral-700">Customer</Text>
+      <ScrollView className="flex-1" contentContainerClassName="px-4 pt-3 pb-6">
+        {/* Customer Identity Section */}
+        <Text className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground mb-2 px-1">
+          {t('sales.customerIdentity')}
+        </Text>
+
         {customerId ? (
-          <View className="flex-row items-center justify-between rounded-card border border-border dark:border-border-dark bg-white dark:bg-surface-dark px-4 py-3 mb-4">
-            <Text className="font-medium">{customerName}</Text>
-            <Pressable onPress={() => setCustomer(null, 'Walk-in')}>
-              <Text className="text-primary text-sm">Change</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <>
-            <View className="flex-row items-center rounded-input border border-border dark:border-border-dark bg-white dark:bg-surface-dark px-3 mb-2">
-              <Search size={16} color="#64748b" />
-              <Input
-                placeholder="Search customer..."
-                value={customerSearch}
-                onChangeText={setCustomerSearch}
-                className="border-0 bg-transparent flex-1 h-11"
-              />
-            </View>
-            {(customers ?? []).slice(0, 5).map((c) => (
+          <Card className="p-4 rounded-card bg-card border border-border mb-5 shadow-sm">
+            <View className="flex-row items-center justify-between mb-2">
+              <View className="flex-row items-center gap-2.5 flex-1">
+                <View className="h-10 w-10 rounded-xl bg-primary/10 items-center justify-center">
+                  <Icon as={Building2} size={20} className="text-primary" />
+                </View>
+                <View className="flex-1">
+                  <Text className="font-bold text-base text-foreground" numberOfLines={1}>
+                    {customerName}
+                  </Text>
+                  {selectedCustomer?.phone && (
+                    <View className="flex-row items-center gap-1 mt-0.5">
+                      <Icon as={Phone} size={12} className="text-muted-foreground" />
+                      <Text className="text-xs font-medium text-muted-foreground">
+                        {selectedCustomer.phone}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </View>
               <Pressable
-                key={c.id}
-                onPress={() => setCustomer(c.id, c.name)}
-                className="py-2 border-b border-border dark:border-border-dark"
+                onPress={() => setCustomer(null, t('sales.walkIn'))}
+                className="rounded-xl bg-muted px-3 py-1.5 active:opacity-80"
               >
-                <Text>{c.name}</Text>
+                <Text className="text-xs font-semibold text-primary">{t('common.edit')}</Text>
               </Pressable>
-            ))}
-            <Pressable
-              onPress={() => router.push('/more/customers/new')}
-              className="py-3 mb-2"
-            >
-              <Text className="text-primary font-medium">+ New Customer</Text>
-            </Pressable>
-          </>
+            </View>
+
+            {selectedCustomer && (
+              <View className="mt-2 pt-2 border-t border-border flex-row items-center justify-between">
+                <Text className="text-xs font-medium text-muted-foreground">{t('sales.accountBalance')}</Text>
+                <Badge variant="outline" className="py-0.5 px-2.5">
+                  <Text className="text-xs font-semibold text-foreground">
+                    {formatCustomerBalanceStatus(selectedCustomer.balance, symbol)}
+                  </Text>
+                </Badge>
+              </View>
+            )}
+          </Card>
+        ) : (
+          <Combobox
+            placeholder={t('sales.searchCustomerPlaceholder')}
+            searchPlaceholder={t('sales.typeCustomerName')}
+            value={customerId}
+            items={customers ?? []}
+            getItemValue={(c) => c.id}
+            getItemLabel={(c) => c.name}
+            getItemSubtitle={(c) => (c.phone ? `${t('common.phone')}: ${c.phone}` : undefined)}
+            onSelect={(customer) => setCustomer(customer?.id ?? null, customer?.name ?? t('sales.walkIn'))}
+            onSearchChange={setCustomerSearch}
+            searchQuery={customerSearch}
+            emptyText={t('sales.noMatchingCustomers')}
+            quickAddLabel={t('sales.newB2bCustomer')}
+            onQuickAdd={() => router.navigate({ pathname: '/(tabs)/more/customers/new', params: { returnTo: 'b2b' } })}
+          />
         )}
 
-        <ProductPicker currencySymbol={symbol} />
+        {/* Payment Terms Selector */}
+        <Text className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground mb-2 px-1">
+          {t('sales.paymentTermsAndDueDate')}
+        </Text>
+        <Card className="p-4 rounded-card bg-card border border-border mb-5 shadow-sm">
+          <View className="flex-row gap-2 mb-3">
+            {(['due_on_receipt', 'net_15', 'net_30'] as PaymentTerms[]).map((term) => (
+              <Pressable
+                key={term}
+                onPress={() => setPaymentTerms(term)}
+                className={cn( 'flex-1 items-center justify-center rounded-xl py-2.5 px-1 border active:opacity-90', paymentTerms === term ? 'border-primary bg-primary/10' : 'border-border bg-muted' )}
+              >
+                <Text
+                  className={cn( 'text-xs font-semibold capitalize text-center', paymentTerms === term ? 'text-primary' : 'text-muted-foreground' )}
+                >
+                  {paymentTermsLabels[term]}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
 
+          <View className="flex-row items-center justify-between pt-2.5 border-t border-border">
+            <View className="flex-row items-center gap-2">
+              <Icon as={Calendar} size={16} className="text-muted-foreground" />
+              <Text className="text-xs font-medium text-muted-foreground">
+                {t('sales.paymentDueDateLabel')}
+              </Text>
+            </View>
+            <Text className="text-xs font-bold text-foreground">
+              {format(dueDate, 'EEE, MMM dd, yyyy')}
+            </Text>
+          </View>
+        </Card>
+
+        {/* Product Selection */}
+        <Text className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground mb-2 px-1">
+          {t('sales.selectInvoiceProducts')}
+        </Text>
+        <ProductPicker currencySymbol={symbol} hideHeader />
+
+        {/* Added Items Section */}
         {items.length > 0 && (
           <View className="mt-6">
-            <Text className="text-lg font-semibold mb-1">Cart ({items.length} items)</Text>
+            <View className="flex-row items-center justify-between mb-3 px-1">
+              <Text className="text-base font-bold text-foreground flex-1 pr-2">
+                {t('sales.invoiceLineItemsCount', { count: items.length })}
+              </Text>
+              <Pressable onPress={() => clear()} className="px-2 py-1 flex-shrink-0">
+                <Text className="text-xs font-semibold text-destructive">{t('sales.clearAll')}</Text>
+              </Pressable>
+            </View>
             {items.map((item) => (
               <CartLine key={item.productId} item={item} currencySymbol={symbol} />
             ))}
           </View>
         )}
-      </ScrollScreen>
+      </ScrollView>
 
-      {items.length > 0 && (
-        <View className="px-4 pb-4 pt-3 border-t border-border dark:border-border-dark bg-background dark:bg-background-dark">
-          <View className="flex-row items-center justify-between mb-3">
-            <Text className="text-lg font-semibold">Total</Text>
-            <Text className="text-2xl font-bold">{formatMoney(subtotal(), symbol)}</Text>
+      {/* Sticky Bottom Summary Bar */}
+      <View className="px-4 pb-6 pt-3 border-t border-border bg-card">
+        <View className="flex-row items-center justify-between mb-3">
+          <View>
+            <Text className="text-xs font-medium text-muted-foreground">
+              {t('sales.subtotalAmount')}
+            </Text>
+            <Text className="text-xs font-bold text-primary ">
+              {formatB2BCheckoutSummary(items.length, total, symbol)}
+            </Text>
           </View>
-          <Button onPress={() => setStep('checkout')}>
-            <Text>Checkout →</Text>
-          </Button>
+          <Text className="text-2xl font-black text-foreground">
+            {formatMoney(total, symbol)}
+          </Text>
         </View>
-      )}
+
+        <Button
+          onPress={() => setStep('checkout')}
+          disabled={!validation.valid}
+          className="min-h-[60px] py-3 rounded-2xl bg-primary flex-row items-center justify-center gap-2 shadow-sm"
+        >
+          <Text className="text-base font-bold text-primary-foreground text-center">
+            {validation.valid ? t('sales.reviewB2bInvoice') : validation.reason}
+          </Text>
+          {validation.valid && <Icon as={ArrowRight} size={18} className="text-primary-foreground" />}
+        </Button>
+      </View>
     </Screen>
   );
 }

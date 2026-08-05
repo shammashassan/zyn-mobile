@@ -9,12 +9,16 @@ export type SaleWithItems = Sale & { items: SaleItem[] };
 export type PurchaseWithItems = Purchase & { items: PurchaseItem[] };
 export type SalaryPaymentWithEmployee = SalaryPayment & { employee: Employee };
 
+// ---------------------------------------------------------------------------
+// Business info
+// ---------------------------------------------------------------------------
 interface BusinessInfo {
   name: string;
   address: string | null;
   phone: string | null;
   taxLabel: string | null;
   taxNumber: string | null;
+  logoPath: string | null;
   receiptFooter: string | null;
   currencySymbol: string;
 }
@@ -22,10 +26,7 @@ interface BusinessInfo {
 function sanitizeSymbolForPrinter(symbol: string): string {
   if (!symbol) return 'Rs. ';
   if (symbol === '₹') return 'Rs. ';
-  // If symbol contains non-ASCII characters outside 0x00-0x7F, fallback to Rs. or ASCII
-  if (/[^\x00-\x7F]/.test(symbol)) {
-    return 'Rs. ';
-  }
+  if (/[^\x00-\x7F]/.test(symbol)) return 'Rs. ';
   return symbol.endsWith(' ') ? symbol : `${symbol} `;
 }
 
@@ -37,15 +38,222 @@ async function getBusinessInfo(): Promise<BusinessInfo> {
     phone: await getSetting(SETTINGS_KEYS.phone),
     taxLabel: await getSetting(SETTINGS_KEYS.taxLabel),
     taxNumber: await getSetting(SETTINGS_KEYS.taxNumber),
+    logoPath: await getSetting(SETTINGS_KEYS.logoPath),
     receiptFooter: (await getSetting(SETTINGS_KEYS.receiptFooter)) || 'Thank you! Visit again.',
     currencySymbol: sanitizeSymbolForPrinter(rawSymbol),
   };
 }
 
-function header(business: BusinessInfo, includeTax: boolean): ReceiptNode[] {
-  const nodes: ReceiptNode[] = [
-    { type: 'text', content: business.name.toUpperCase(), style: { align: 'center', bold: true, size: 2 } },
-  ];
+// ---------------------------------------------------------------------------
+// Paper-width layout configuration
+// ---------------------------------------------------------------------------
+interface ReceiptLayoutConfig {
+  /** Total character width of the receipt line */
+  lineWidth: number;
+  /** Character width available for item name column */
+  itemName: number;
+  /** Character width for quantity column */
+  qty: number;
+  /** Character width for unit price column */
+  price: number;
+  /** Character width for amount/total column */
+  amount: number;
+  /** Character width for label side of a key-value row */
+  labelWidth: number;
+  /** Character width for value side of a key-value row */
+  valueWidth: number;
+}
+
+const RECEIPT_LAYOUTS: Record<PaperWidthMm, ReceiptLayoutConfig> = {
+  58: {
+    lineWidth: 32,
+    itemName: 14,
+    qty: 5,
+    price: 7,
+    amount: 6,
+    labelWidth: 16,
+    valueWidth: 16,
+  },
+  80: {
+    lineWidth: 48,
+    itemName: 22,
+    qty: 7,
+    price: 9,
+    amount: 10,
+    labelWidth: 24,
+    valueWidth: 24,
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Reusable receipt helpers
+// ---------------------------------------------------------------------------
+
+/** Single-dash separator line */
+function separator(layout: ReceiptLayoutConfig): ReceiptNode {
+  return { type: 'line' };
+}
+
+/** Double separator (bold/equals style) — rendered as a single '=' line */
+function doubleSeparator(layout: ReceiptLayoutConfig): ReceiptNode[] {
+  return [{ type: 'line', style: 'equals' }];
+}
+
+/** Centred section title with no decorations */
+function sectionTitle(title: string): ReceiptNode {
+  return { type: 'text', content: title, style: { align: 'center', bold: true } };
+}
+
+/** Left-aligned label with right-aligned value in a columns node */
+function keyValueRow(
+  label: string,
+  value: string,
+  layout: ReceiptLayoutConfig,
+): ReceiptNode {
+  return {
+    type: 'columns',
+    columns: [
+      { content: label, width: layout.labelWidth },
+      { content: value, width: layout.valueWidth, align: 'right' },
+    ],
+  };
+}
+
+/** Money key-value row — same as keyValueRow but takes a number and formats it */
+function moneyRow(
+  label: string,
+  amount: number,
+  symbol: string,
+  layout: ReceiptLayoutConfig,
+  bold = false,
+): ReceiptNode {
+  const value = formatMoney(amount, symbol);
+  if (bold) {
+    return {
+      type: 'columns',
+      columns: [
+        { content: label, width: layout.labelWidth, style: { bold: true } },
+        { content: value, width: layout.valueWidth, align: 'right', style: { bold: true } },
+      ],
+    };
+  }
+  return keyValueRow(label, value, layout);
+}
+
+function formatSaleItems(
+  items: { productName: string; quantity: number; unit: string; unitPrice: number; total: number }[],
+  symbol: string,
+  layout: ReceiptLayoutConfig,
+): ReceiptNode[] {
+  const nodes: ReceiptNode[] = [];
+  
+  if (layout.lineWidth === 32) {
+    items.forEach(i => {
+      let name = i.productName;
+      if (name.length > 32) name = name.substring(0, 29) + '...';
+      nodes.push({ type: 'text', content: name });
+      
+      const qtyStr = `${i.quantity}${i.unit ? ` ${i.unit}` : ''}`;
+      const qtyPrice = `${qtyStr} x ${formatMoney(i.unitPrice, symbol)}`;
+      const amount = formatMoney(i.total, symbol);
+      
+      nodes.push({
+        type: 'columns',
+        columns: [
+          { content: qtyPrice, width: 18 },
+          { content: amount, width: 14, align: 'right' }
+        ]
+      });
+      nodes.push({ type: 'text', content: '' });
+    });
+    if (nodes.length > 0) nodes.pop(); // remove last empty line
+  } else {
+    nodes.push({
+      type: 'table',
+      headers: ['ITEM', 'QTY', 'PRICE', 'AMT'],
+      rows: items.map(i => {
+        let name = i.productName;
+        if (name.length > 21) name = name.substring(0, 18) + '...';
+        return [
+          name,
+          `${i.quantity}${i.unit ? ` ${i.unit}` : ''}`,
+          formatMoney(i.unitPrice, symbol),
+          formatMoney(i.total, symbol),
+        ];
+      }),
+      columnWidths: [21, 7, 9, 11],
+      alignments: ['left', 'right', 'right', 'right'],
+    });
+  }
+  
+  return nodes;
+}
+
+function formatPurchaseItems(
+  items: { productName: string; quantity: number; unit: string; unitCost: number; total: number }[],
+  symbol: string,
+  layout: ReceiptLayoutConfig,
+): ReceiptNode[] {
+  const nodes: ReceiptNode[] = [];
+  
+  if (layout.lineWidth === 32) {
+    items.forEach(i => {
+      let name = i.productName;
+      if (name.length > 32) name = name.substring(0, 29) + '...';
+      nodes.push({ type: 'text', content: name });
+      
+      const qtyStr = `${i.quantity}${i.unit ? ` ${i.unit}` : ''}`;
+      const qtyPrice = `${qtyStr} x ${formatMoney(i.unitCost, symbol)}`;
+      const amount = formatMoney(i.total, symbol);
+      
+      nodes.push({
+        type: 'columns',
+        columns: [
+          { content: qtyPrice, width: 18 },
+          { content: amount, width: 14, align: 'right' }
+        ]
+      });
+      nodes.push({ type: 'text', content: '' });
+    });
+    if (nodes.length > 0) nodes.pop();
+  } else {
+    nodes.push({
+      type: 'table',
+      headers: ['ITEM', 'QTY', 'COST', 'AMT'],
+      rows: items.map(i => {
+        let name = i.productName;
+        if (name.length > 21) name = name.substring(0, 18) + '...';
+        return [
+          name,
+          `${i.quantity}${i.unit ? ` ${i.unit}` : ''}`,
+          formatMoney(i.unitCost, symbol),
+          formatMoney(i.total, symbol),
+        ];
+      }),
+      columnWidths: [21, 7, 9, 11],
+      alignments: ['left', 'right', 'right', 'right'],
+    });
+  }
+  
+  return nodes;
+}
+
+/** Standard business header used by all receipt types */
+function header(
+  business: BusinessInfo,
+  includeTax: boolean,
+  _layout: ReceiptLayoutConfig,
+): ReceiptNode[] {
+  const nodes: ReceiptNode[] = [];
+  
+  if (business.logoPath) {
+    nodes.push({ type: 'image', imagePath: business.logoPath, options: { align: 'center', widthPx: 200 } });
+    nodes.push({ type: 'text', content: '' }); // Add padding after logo
+  }
+
+  nodes.push(
+    { type: 'text', content: business.name.toUpperCase(), style: { align: 'center', bold: true, size: 2 } }
+  );
   if (business.address) {
     nodes.push({ type: 'text', content: business.address, style: { align: 'center' } });
   }
@@ -59,164 +267,285 @@ function header(business: BusinessInfo, includeTax: boolean): ReceiptNode[] {
       style: { align: 'center' },
     });
   }
-  nodes.push({ type: 'line' });
   return nodes;
 }
 
-function itemsTable(items: { productName: string; quantity: number; unit: string; unitPrice: number; total: number }[], symbol: string): ReceiptNode {
-  return {
-    type: 'table',
-    headers: ['ITEM', 'QTY', 'PRICE', 'AMT'],
-    rows: items.map((i) => [
-      i.productName,
-      `${i.quantity} ${i.unit}`,
-      formatMoney(i.unitPrice, symbol),
-      formatMoney(i.total, symbol),
-    ]),
-    columnWidths: [40, 20, 20, 20],
-    alignments: ['left', 'center', 'right', 'right'],
-  };
+/** Standard receipt footer used by all receipt types */
+function receiptFooter(business: BusinessInfo): ReceiptNode[] {
+  const nodes: ReceiptNode[] = [{ type: 'line' }];
+  if (business.receiptFooter) {
+    nodes.push({ type: 'text', content: business.receiptFooter, style: { align: 'center' } });
+  }
+  nodes.push({ type: 'line' }, { type: 'feed', lines: 2 }, { type: 'cut' });
+  return nodes;
 }
 
-function footer(business: BusinessInfo): ReceiptNode[] {
-  return [
-    { type: 'line' },
-    { type: 'text', content: business.receiptFooter ?? '', style: { align: 'center' } },
-    { type: 'line' },
-    { type: 'feed', lines: 2 },
-    { type: 'cut' },
-  ];
-}
+// ---------------------------------------------------------------------------
+// Receipt builders
+// ---------------------------------------------------------------------------
 
-function buildWalkinReceipt(sale: SaleWithItems, business: BusinessInfo): ReceiptNode[] {
-  const symbol = business.currencySymbol;
-  return [
-    ...header(business, false),
-    {
-      type: 'columns',
-      columns: [
-        { content: `Date: ${format(sale.createdAt, 'dd MMM yyyy  HH:mm')}`, width: 100 },
-      ],
-    },
-    { type: 'text', content: `Receipt: ${sale.saleNumber}` },
-    { type: 'line' },
-    itemsTable(sale.items, symbol),
-    { type: 'line' },
-    { type: 'text', content: `TOTAL:  ${formatMoney(sale.total, symbol)}`, style: { align: 'right', bold: true, size: 2 } },
-    { type: 'text', content: `Payment: ${sale.paymentMethod}` },
-    {
-      type: 'text',
-      content: `Received: ${formatMoney(sale.amountPaid, symbol)}     Change: ${formatMoney(sale.changeAmount, symbol)}`,
-    },
-    ...footer(business),
-  ];
-}
-
-function buildB2BReceipt(sale: SaleWithItems, business: BusinessInfo): ReceiptNode[] {
+/**
+ * Walk-in (retail) sale receipt
+ *
+ * Structure:
+ *   COMPANY NAME / Address / Phone
+ *   ────────────────────────────────
+ *   SALE RECEIPT
+ *   Date | Receipt #
+ *   ────────────────────────────────
+ *   ITEMS
+ *   [table]
+ *   ────────────────────────────────
+ *   Subtotal / Discount / Tax
+ *   ================================
+ *   TOTAL
+ *   ================================
+ *   Payment | Received | Change
+ *   ────────────────────────────────
+ *   Footer
+ */
+function buildWalkinReceipt(sale: SaleWithItems, business: BusinessInfo, layout: ReceiptLayoutConfig): ReceiptNode[] {
   const symbol = business.currencySymbol;
   const nodes: ReceiptNode[] = [
-    ...header(business, true),
-    { type: 'text', content: `INVOICE: ${sale.saleNumber}`, style: { bold: true } },
+    ...header(business, false, layout),
+    separator(layout),
+    sectionTitle('SALE RECEIPT'),
     { type: 'text', content: `Date: ${format(sale.createdAt, 'dd MMM yyyy  HH:mm')}` },
-    { type: 'line' },
-    { type: 'text', content: `Customer: ${sale.customerName}` },
-    { type: 'line' },
-    itemsTable(sale.items, symbol),
-    { type: 'line' },
-    { type: 'columns', columns: [{ content: 'Subtotal:', width: 60 }, { content: formatMoney(sale.subtotal, symbol), width: 40, align: 'right' }] },
+    { type: 'text', content: `Receipt#: ${sale.saleNumber}` },
+    separator(layout),
+    sectionTitle('ITEMS'),
+    separator(layout),
+    ...formatSaleItems(sale.items, symbol, layout),
   ];
-  if (sale.discountAmount > 0) {
-    nodes.push({
-      type: 'columns',
-      columns: [
-        { content: 'Discount:', width: 60 },
-        { content: `-${formatMoney(sale.discountAmount, symbol)}`, width: 40, align: 'right' },
-      ],
-    });
+
+  // Subtotal / Discount / Tax lines (only show when relevant)
+  if (sale.discountAmount > 0 || sale.taxAmount > 0) {
+    nodes.push(separator(layout));
+    nodes.push(keyValueRow('Subtotal:', formatMoney(sale.subtotal, symbol), layout));
+    if (sale.discountAmount > 0) {
+      nodes.push(keyValueRow('Discount:', `-${formatMoney(sale.discountAmount, symbol)}`, layout));
+    }
+    if (sale.taxAmount > 0) {
+      nodes.push(keyValueRow(`Tax (${sale.taxRate}%):`, `+${formatMoney(sale.taxAmount, symbol)}`, layout));
+    }
+    nodes.push(...doubleSeparator(layout));
+  } else {
+    nodes.push(...doubleSeparator(layout));
   }
-  if (sale.taxAmount > 0) {
-    nodes.push({
-      type: 'columns',
-      columns: [
-        { content: `${business.taxLabel ?? 'Tax'} (${sale.taxRate}%):`, width: 60 },
-        { content: `+${formatMoney(sale.taxAmount, symbol)}`, width: 40, align: 'right' },
-      ],
-    });
-  }
+
   nodes.push(
-    { type: 'line' },
-    { type: 'text', content: `TOTAL:  ${formatMoney(sale.total, symbol)}`, style: { align: 'right', bold: true, size: 2 } },
-    { type: 'text', content: `Payment: ${sale.paymentMethod}` },
+    moneyRow('TOTAL:', sale.total, symbol, layout, true),
+    ...doubleSeparator(layout),
+    keyValueRow('Payment:', sale.paymentMethod, layout),
+    keyValueRow('Received:', formatMoney(sale.amountPaid, symbol), layout),
+    keyValueRow('Change:', formatMoney(sale.changeAmount, symbol), layout),
+    ...receiptFooter(business),
   );
-  if (sale.paymentMethod !== 'credit') {
-    nodes.push({
-      type: 'text',
-      content: `Received: ${formatMoney(sale.amountPaid, symbol)}     Change: ${formatMoney(sale.changeAmount, symbol)}`,
-    });
-  }
-  nodes.push({ type: 'line' }, { type: 'text', content: `Status: ${sale.status.toUpperCase()}`, style: { align: 'center', bold: true } });
-  nodes.push(...footer(business));
+
   return nodes;
 }
 
-function buildPurchaseReceipt(purchase: PurchaseWithItems, business: BusinessInfo): ReceiptNode[] {
+/**
+ * B2B invoice receipt (customer sale with credit/tax support)
+ *
+ * Structure:
+ *   COMPANY NAME / Address / Phone / Tax#
+ *   ────────────────────────────────
+ *   INVOICE
+ *   Invoice # | Date
+ *   Customer
+ *   ────────────────────────────────
+ *   ITEMS
+ *   [table]
+ *   ────────────────────────────────
+ *   Subtotal / Discount / Tax
+ *   ================================
+ *   TOTAL
+ *   ================================
+ *   Payment | Status
+ *   ────────────────────────────────
+ *   Footer
+ */
+function buildB2BReceipt(sale: SaleWithItems, business: BusinessInfo, layout: ReceiptLayoutConfig): ReceiptNode[] {
   const symbol = business.currencySymbol;
-  return [
-    { type: 'text', content: business.name.toUpperCase(), style: { align: 'center', bold: true, size: 2 } },
-    { type: 'line' },
-    { type: 'text', content: `PURCHASE: ${purchase.purchaseNumber}`, style: { bold: true } },
+  const nodes: ReceiptNode[] = [
+    ...header(business, true, layout),
+    separator(layout),
+    sectionTitle('INVOICE'),
+    { type: 'text', content: `Invoice#: ${sale.saleNumber}`, style: { bold: true } },
+    { type: 'text', content: `Date: ${format(sale.createdAt, 'dd MMM yyyy  HH:mm')}` },
+    separator(layout),
+    { type: 'text', content: `Customer: ${sale.customerName}` },
+    separator(layout),
+    sectionTitle('ITEMS'),
+    separator(layout),
+    ...formatSaleItems(sale.items, symbol, layout),
+    separator(layout),
+    keyValueRow('Subtotal:', formatMoney(sale.subtotal, symbol), layout),
+  ];
+
+  if (sale.discountAmount > 0) {
+    nodes.push(keyValueRow('Discount:', `-${formatMoney(sale.discountAmount, symbol)}`, layout));
+  }
+  if (sale.taxAmount > 0) {
+    nodes.push(
+      keyValueRow(
+        `${business.taxLabel ?? 'Tax'} (${sale.taxRate}%):`,
+        `+${formatMoney(sale.taxAmount, symbol)}`,
+        layout,
+      ),
+    );
+  }
+
+  nodes.push(
+    ...doubleSeparator(layout),
+    moneyRow('TOTAL:', sale.total, symbol, layout, true),
+    ...doubleSeparator(layout),
+    keyValueRow('Payment:', sale.paymentMethod, layout),
+  );
+
+  if (sale.paymentMethod !== 'credit') {
+    nodes.push(
+      keyValueRow('Received:', formatMoney(sale.amountPaid, symbol), layout),
+      keyValueRow('Change:', formatMoney(sale.changeAmount, symbol), layout),
+    );
+  }
+
+  nodes.push(
+    separator(layout),
+    sectionTitle(`STATUS: ${sale.status.toUpperCase()}`),
+    ...receiptFooter(business),
+  );
+
+  return nodes;
+}
+
+/**
+ * Purchase / stock receipt
+ *
+ * Structure:
+ *   COMPANY NAME / Address / Phone
+ *   ────────────────────────────────
+ *   PURCHASE RECEIPT
+ *   Purchase # | Date
+ *   Supplier
+ *   ────────────────────────────────
+ *   ITEMS
+ *   [table]
+ *   ────────────────────────────────
+ *   Subtotal / Discount / Tax
+ *   ================================
+ *   TOTAL
+ *   ================================
+ *   Paid | Method
+ *   Stock Updated ✓
+ *   ────────────────────────────────
+ *   Footer
+ */
+function buildPurchaseReceipt(purchase: PurchaseWithItems, business: BusinessInfo, layout: ReceiptLayoutConfig): ReceiptNode[] {
+  const symbol = business.currencySymbol;
+  const nodes: ReceiptNode[] = [
+    ...header(business, false, layout),
+    separator(layout),
+    sectionTitle('PURCHASE RECEIPT'),
+    { type: 'text', content: `Purchase#: ${purchase.purchaseNumber}`, style: { bold: true } },
     { type: 'text', content: `Date: ${format(purchase.createdAt, 'dd MMM yyyy')}` },
-    { type: 'line' },
+    separator(layout),
     { type: 'text', content: `Supplier: ${purchase.supplierName}` },
-    { type: 'line' },
-    {
-      type: 'table',
-      headers: ['ITEM', 'QTY', 'COST', 'AMT'],
-      rows: purchase.items.map((i) => [
-        i.productName,
-        `${i.quantity} ${i.unit}`,
-        formatMoney(i.unitCost, symbol),
-        formatMoney(i.total, symbol),
-      ]),
-      columnWidths: [40, 20, 20, 20],
-      alignments: ['left', 'center', 'right', 'right'],
-    },
-    { type: 'line' },
-    { type: 'text', content: `TOTAL:  ${formatMoney(purchase.total, symbol)}`, style: { align: 'right', bold: true, size: 2 } },
-    { type: 'text', content: `Paid: ${formatMoney(purchase.amountPaid, symbol)}    Method: ${purchase.paymentMethod}` },
-    { type: 'line' },
-    { type: 'text', content: 'Stock Updated ✓', style: { align: 'center', bold: true } },
-    { type: 'feed', lines: 2 },
-    { type: 'cut' },
+    separator(layout),
+    sectionTitle('ITEMS'),
+    separator(layout),
+    ...formatPurchaseItems(purchase.items, symbol, layout),
+    keyValueRow('Subtotal:', formatMoney(purchase.subtotal, symbol), layout),
   ];
+
+  if (purchase.discountAmount > 0) {
+    nodes.push(keyValueRow('Discount:', `-${formatMoney(purchase.discountAmount, symbol)}`, layout));
+  }
+  if (purchase.taxAmount > 0) {
+    nodes.push(keyValueRow('Tax:', `+${formatMoney(purchase.taxAmount, symbol)}`, layout));
+  }
+
+  nodes.push(
+    ...doubleSeparator(layout),
+    moneyRow('TOTAL:', purchase.total, symbol, layout, true),
+    ...doubleSeparator(layout),
+    keyValueRow('Paid:', formatMoney(purchase.amountPaid, symbol), layout),
+    keyValueRow('Method:', purchase.paymentMethod, layout),
+    separator(layout),
+    sectionTitle('Stock Updated \u2713'),
+    ...receiptFooter(business),
+  );
+
+  return nodes;
 }
 
-function buildPaySlipReceipt(payment: SalaryPaymentWithEmployee, business: BusinessInfo): ReceiptNode[] {
+/**
+ * Salary payslip receipt
+ *
+ * Structure:
+ *   COMPANY NAME / Address / Phone
+ *   ────────────────────────────────
+ *   SALARY SLIP
+ *   Period
+ *   ────────────────────────────────
+ *   Employee | Role
+ *   ────────────────────────────────
+ *   Base Salary
+ *   Bonus / Deduction
+ *   ================================
+ *   NET SALARY
+ *   ================================
+ *   Payment method | Date
+ *   ────────────────────────────────
+ *   Footer
+ */
+function buildPaySlipReceipt(payment: SalaryPaymentWithEmployee, business: BusinessInfo, layout: ReceiptLayoutConfig): ReceiptNode[] {
   const symbol = business.currencySymbol;
-  return [
-    { type: 'text', content: business.name.toUpperCase(), style: { align: 'center', bold: true, size: 2 } },
-    { type: 'line' },
-    { type: 'text', content: 'SALARY SLIP', style: { align: 'center', bold: true } },
+  const nodes: ReceiptNode[] = [
+    ...header(business, false, layout),
+    separator(layout),
+    sectionTitle('SALARY SLIP'),
     { type: 'text', content: payment.periodLabel, style: { align: 'center' } },
-    { type: 'line' },
+    separator(layout),
     { type: 'text', content: `Employee: ${payment.employee.name}` },
-    ...(payment.employee.role ? [{ type: 'text', content: `Role: ${payment.employee.role}` } as ReceiptNode] : []),
-    { type: 'line' },
-    { type: 'columns', columns: [{ content: 'Base Salary:', width: 60 }, { content: formatMoney(payment.baseSalary, symbol), width: 40, align: 'right' }] },
-    ...(payment.bonuses > 0
-      ? [{ type: 'columns', columns: [{ content: 'Bonus:', width: 60 }, { content: `+${formatMoney(payment.bonuses, symbol)}`, width: 40, align: 'right' }] } as ReceiptNode]
-      : []),
-    ...(payment.deductions > 0
-      ? [{ type: 'columns', columns: [{ content: 'Deduction:', width: 60 }, { content: `-${formatMoney(payment.deductions, symbol)}`, width: 40, align: 'right' }] } as ReceiptNode]
-      : []),
-    { type: 'line' },
-    { type: 'text', content: `NET:  ${formatMoney(payment.netSalary, symbol)}`, style: { align: 'right', bold: true, size: 2 } },
-    { type: 'text', content: `Payment: ${payment.paymentMethod}` },
-    { type: 'text', content: `Date: ${format(payment.paymentDate, 'dd MMM yyyy')}` },
-    ...footer(business),
   ];
+
+  if (payment.employee.role) {
+    nodes.push({ type: 'text', content: `Role: ${payment.employee.role}` });
+  }
+
+  nodes.push(
+    separator(layout),
+    keyValueRow('Base Salary:', formatMoney(payment.baseSalary, symbol), layout),
+  );
+
+  if (payment.bonuses > 0 || payment.deductions > 0) {
+    nodes.push(separator(layout));
+  }
+
+  if (payment.bonuses > 0) {
+    nodes.push(keyValueRow('Bonus:', `+${formatMoney(payment.bonuses, symbol)}`, layout));
+  }
+  if (payment.deductions > 0) {
+    nodes.push(keyValueRow('Deduction:', `-${formatMoney(payment.deductions, symbol)}`, layout));
+  }
+
+  nodes.push(
+    ...doubleSeparator(layout),
+    moneyRow('NET:', payment.netSalary, symbol, layout, true),
+    ...doubleSeparator(layout),
+    keyValueRow('Payment:', payment.paymentMethod, layout),
+    keyValueRow('Date:', format(payment.paymentDate, 'dd MMM yyyy'), layout),
+    ...receiptFooter(business),
+  );
+
+  return nodes;
 }
 
+// ---------------------------------------------------------------------------
+// Public PrinterService
+// ---------------------------------------------------------------------------
 export const PrinterService = {
   async isConnected(): Promise<boolean> {
     const address = await getSetting(SETTINGS_KEYS.thermalPrinterAddress);
@@ -236,7 +565,11 @@ export const PrinterService = {
     if (!address) throw new Error('Printer not connected');
 
     const business = await getBusinessInfo();
-    const content = sale.type === 'walkin' ? buildWalkinReceipt(sale, business) : buildB2BReceipt(sale, business);
+    const layout = RECEIPT_LAYOUTS[paperWidthMm];
+    const content =
+      sale.type === 'walkin'
+        ? buildWalkinReceipt(sale, business, layout)
+        : buildB2BReceipt(sale, business, layout);
     await thermalPrinter.printDocument(address, content, paperWidthMm);
   },
 
@@ -245,7 +578,8 @@ export const PrinterService = {
     if (!address) throw new Error('Printer not connected');
 
     const business = await getBusinessInfo();
-    const content = buildPurchaseReceipt(purchase, business);
+    const layout = RECEIPT_LAYOUTS[paperWidthMm];
+    const content = buildPurchaseReceipt(purchase, business, layout);
     await thermalPrinter.printDocument(address, content, paperWidthMm);
   },
 
@@ -254,23 +588,29 @@ export const PrinterService = {
     if (!address) throw new Error('Printer not connected');
 
     const business = await getBusinessInfo();
-    const content = buildPaySlipReceipt(payment, business);
+    const layout = RECEIPT_LAYOUTS[paperWidthMm];
+    const content = buildPaySlipReceipt(payment, business, layout);
     await thermalPrinter.printDocument(address, content, paperWidthMm);
   },
 
   async printTestPage(address: string, paperWidthMm: PaperWidthMm = 58): Promise<void> {
     const business = await getBusinessInfo();
+    const layout = RECEIPT_LAYOUTS[paperWidthMm];
     await thermalPrinter.printDocument(
       address,
       [
-        { type: 'text', content: business.name, style: { align: 'center', bold: true, size: 2 } },
-        { type: 'line' },
-        { type: 'text', content: 'Test Print', style: { align: 'center' } },
-        { type: 'text', content: 'If you can read this, your printer is connected correctly.', style: { align: 'center' } },
-        { type: 'line' },
+        ...header(business, false, layout),
+        separator(layout),
+        sectionTitle('TEST PRINT'),
+        separator(layout),
+        { type: 'text', content: 'If you can read this, your printer is', style: { align: 'center' } },
+        { type: 'text', content: 'connected correctly.', style: { align: 'center' } },
+        separator(layout),
+        keyValueRow('Paper width:', `${paperWidthMm}mm`, layout),
+        keyValueRow('Line width:', `${layout.lineWidth} chars`, layout),
+        separator(layout),
         { type: 'qr', content: 'https://zynmobile.app', size: 5, align: 'center' },
-        { type: 'feed', lines: 2 },
-        { type: 'cut' },
+        ...receiptFooter(business),
       ],
       paperWidthMm,
     );

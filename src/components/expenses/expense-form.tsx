@@ -1,16 +1,24 @@
 import * as React from 'react';
 import { useState } from 'react';
-import { View, Pressable, ScrollView } from 'react-native';
+import { View, Pressable, ScrollView, Image, Modal, Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, Search } from 'lucide-react-native';
+import { Camera, Check, Image as ImageIcon, Trash2, X } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Combobox } from '@/components/ui/combobox';
+import { Icon } from '@/components/ui/icon';
 import { useExpenseCategories } from '@/hooks/useExpenses';
 import { useSuppliers } from '@/hooks/useSuppliers';
+import { useSettings } from '@/hooks/useSettings';
+import { useTranslation } from '@/lib/i18n';
 import { getCategoryIcon } from '@/lib/category-icons';
 import { cn } from '@/lib/utils';
 import type { Expense } from '@/db/schema';
+import { validateExpenseForm } from './expense-summary';
+import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
+import { withLockSuppression } from '@/stores/appLockStore';
 
 const PAYMENT_METHODS = ['cash', 'card', 'transfer'] as const;
 
@@ -51,9 +59,14 @@ export function ExpenseForm({
   submitting?: boolean;
   submitLabel: string;
 }) {
+  const { t } = useTranslation();
+  const { data: settings } = useSettings();
+  const symbol = settings?.currency_symbol ?? '₹';
+
   const [values, setValues] = useState(initial);
   const [supplierSearch, setSupplierSearch] = useState('');
-  const [showSupplierSearch, setShowSupplierSearch] = useState(false);
+  const [showPickerModal, setShowPickerModal] = useState(false);
+  const [showCameraModal, setShowCameraModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const { data: categories } = useExpenseCategories();
@@ -63,147 +76,248 @@ export function ExpenseForm({
     setValues((v) => ({ ...v, [key]: value }));
   }
 
-  async function captureReceipt() {
-    const result = await ImagePicker.launchCameraAsync({ quality: 0.6, allowsEditing: true });
-    if (!result.canceled && result.assets[0]) {
-      set('receiptPath', result.assets[0].uri);
+  function handleOpenInAppCamera() {
+    setShowPickerModal(false);
+    setShowCameraModal(true);
+  }
+
+  async function pickReceiptFromLibrary() {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          t('expenses.permissionRequired'),
+          t('expenses.permissionSub')
+        );
+        setError(t('expenses.permissionError'));
+        return;
+      }
+      setShowPickerModal(false);
+
+      await withLockSuppression(async () => {
+        const result = await ImagePicker.launchImageLibraryAsync({
+          quality: 0.5,
+          allowsEditing: false,
+        });
+        if (!result.canceled && result.assets && result.assets[0]) {
+          set('receiptPath', result.assets[0].uri);
+        }
+      });
+    } catch {
+      setError(t('expenses.unableToOpenGallery'));
     }
   }
 
   function handleSubmit() {
-    const amount = parseFloat(values.amount);
-    if (!amount || amount <= 0) {
-      setError('Enter a valid amount');
-      return;
-    }
-    if (!values.categoryId) {
-      setError('Select a category');
-      return;
-    }
-    if (!values.description.trim()) {
-      setError('Add a short description');
+    const validation = validateExpenseForm(
+      {
+        amount: values.amount,
+        categoryId: values.categoryId,
+        description: values.description,
+      },
+      t
+    );
+
+    if (!validation.valid) {
+      setError(validation.reason ?? t('expenses.fillRequiredFields'));
       return;
     }
     setError(null);
     onSubmit(values);
   }
 
+  // Calculate dynamic input width so currency symbol stays adjacent to numbers
+  const inputWidth = Math.max(110, (values.amount.length || 4) * 22);
+
   return (
     <View className="flex-1">
-      <ScrollView className="flex-1 px-4" keyboardShouldPersistTaps="handled">
-        <Input
-          placeholder="0"
-          value={values.amount}
-          onChangeText={(v) => set('amount', v)}
-          keyboardType="decimal-pad"
-          autoFocus
-          className="text-4xl font-bold h-20 text-center mb-6 border-0 bg-transparent"
-        />
-
-        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Category</Text>
-        <View className="flex-row flex-wrap gap-2 mb-5">
-          {(categories ?? []).map((c) => {
-            const Icon = getCategoryIcon(c.icon);
-            const selected = values.categoryId === c.id;
-            return (
-              <Pressable
-                key={c.id}
-                onPress={() => set('categoryId', c.id)}
-                className={cn(
-                  'flex-row items-center gap-1.5 rounded-full border px-3 py-2',
-                  selected
-                    ? 'border-primary bg-primary-light dark:bg-primary-dark/20'
-                    : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark',
-                )}
-              >
-                <Icon size={14} color={selected ? '#2563eb' : '#64748b'} />
-                <Text className={cn('text-sm', selected ? 'text-primary dark:text-blue-400 font-semibold' : 'text-neutral-700 dark:text-neutral-300')}>{c.name}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Description</Text>
-        <Input
-          value={values.description}
-          onChangeText={(v) => set('description', v)}
-          placeholder="What was this for?"
-          className="mb-5"
-        />
-
-        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Payment</Text>
-        <View className="flex-row gap-2 mb-5">
-          {PAYMENT_METHODS.map((m) => (
-            <Pressable
-              key={m}
-              onPress={() => set('paymentMethod', m)}
-              className={cn(
-                'flex-1 items-center rounded-btn border py-2.5 capitalize',
-                values.paymentMethod === m
-                  ? 'border-primary bg-primary-light dark:bg-primary-dark/20'
-                  : 'border-border dark:border-border-dark bg-white dark:bg-surface-dark',
-              )}
-            >
-              <Text className={values.paymentMethod === m ? 'text-primary dark:text-blue-400 font-semibold text-xs' : 'text-neutral-700 dark:text-neutral-300 text-xs'}>
-                {m}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Supplier (optional)</Text>
-        {values.supplierId ? (
-          <View className="flex-row items-center justify-between rounded-input border border-border dark:border-border-dark bg-white dark:bg-surface-dark px-3 py-3 mb-5">
-            <Text>{suppliers?.find((s) => s.id === values.supplierId)?.name ?? 'Selected'}</Text>
-            <Pressable onPress={() => set('supplierId', null)}>
-              <Text className="text-primary dark:text-blue-400 text-sm">Clear</Text>
-            </Pressable>
+      <ScrollView className="flex-1 px-4 pt-3" keyboardShouldPersistTaps="handled">
+        {/* Centered Amount Hero Card */}
+        <View className="items-center py-6 mb-4 rounded-3xl bg-card border border-border p-4 shadow-sm">
+          <Text className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1 text-center">
+            {t('expenses.outflowAmount')}
+          </Text>
+          <View className="flex-row items-center justify-center gap-1.5">
+            <Text className="text-3xl font-extrabold text-destructive">{symbol}</Text>
+            <Input
+              placeholder="0.00"
+              value={values.amount}
+              onChangeText={(v) => set('amount', v)}
+              keyboardType="decimal-pad"
+              autoFocus
+              className="text-4xl font-extrabold text-foreground h-14 border-0 bg-transparent text-left p-0"
+              style={{ width: inputWidth }}
+            />
           </View>
-        ) : (
-          <>
-            <Pressable
-              onPress={() => setShowSupplierSearch((s) => !s)}
-              className="flex-row items-center gap-2 rounded-input border border-border dark:border-border-dark bg-white dark:bg-surface-dark px-3 py-3 mb-2"
-            >
-              <Search size={14} color="#64748b" />
-              <Text className="text-neutral-500 dark:text-neutral-400">Tap to search suppliers</Text>
-            </Pressable>
-            {showSupplierSearch && (
-              <View className="mb-5">
-                <Input value={supplierSearch} onChangeText={setSupplierSearch} placeholder="Search…" className="mb-2" />
-                {(suppliers ?? []).slice(0, 5).map((s) => (
-                  <Pressable
-                    key={s.id}
-                    onPress={() => {
-                      set('supplierId', s.id);
-                      setShowSupplierSearch(false);
-                    }}
-                    className="py-2 border-b border-border dark:border-border-dark"
+        </View>
+
+        {/* Section 1: Category & Description */}
+        <Card className="mb-4 rounded-3xl p-4 border border-border bg-card">
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
+            {t('expenses.categoryAndDetails')}
+          </Text>
+
+          <View className="flex-row flex-wrap gap-2 mb-4">
+            {(categories ?? []).map((c) => {
+              const CategoryIcon = getCategoryIcon(c.icon);
+              const selected = values.categoryId === c.id;
+              return (
+                <Pressable
+                  key={c.id}
+                  onPress={() => set('categoryId', c.id)}
+                  className={cn( 'flex-row items-center gap-2 rounded-full border px-3.5 py-2.5', selected ? 'border-primary bg-primary' : 'border-border bg-muted' )}
+                >
+                  <Icon as={CategoryIcon} size={14} className={selected ? 'text-primary-foreground' : 'text-muted-foreground'} />
+                  <Text
+                    className={cn( 'text-xs font-semibold', selected ? 'text-primary-foreground font-bold' : 'text-foreground' )}
                   >
-                    <Text>{s.name}</Text>
-                  </Pressable>
-                ))}
+                    {c.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Input
+            accessibilityLabel={t('common.description')}
+            value={values.description}
+            onChangeText={(v) => set('description', v)}
+            placeholder={t('expenses.shortDescriptionPlaceholder')}
+            className="h-12 rounded-2xl bg-muted text-sm font-medium px-4"
+          />
+        </Card>
+
+        {/* Section 2: Payment Settlement */}
+        <Card className="mb-4 rounded-3xl p-4 border border-border bg-card">
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
+            {t('expenses.paymentSettlement')}
+          </Text>
+          <View className="flex-row gap-2">
+            {PAYMENT_METHODS.map((m) => (
+              <Pressable
+                key={m}
+                onPress={() => set('paymentMethod', m)}
+                className={cn( 'flex-1 items-center justify-center rounded-2xl border py-3 px-1 capitalize', values.paymentMethod === m ? 'border-primary bg-primary/10' : 'border-border bg-muted' )}
+              >
+                <Text
+                  className={cn( 'text-xs font-semibold text-center', values.paymentMethod === m ? 'text-primary font-bold' : 'text-muted-foreground' )}
+                >
+                  {m === 'cash' ? t('sales.cash') : m === 'card' ? t('sales.card') : t('salary.bankTransfer')}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </Card>
+
+        {/* Section 3: Vendor Link & Receipt Attachment */}
+        <Card className="mb-6 rounded-3xl p-4 border border-border bg-card">
+          <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
+            {t('expenses.vendorLinkAndReceipt')}
+          </Text>
+
+          {/* Linked Vendor Combobox */}
+          <Combobox
+            label={t('expenses.linkedVendorLabel')}
+            placeholder={t('expenses.searchVendorPlaceholder')}
+            searchPlaceholder={t('expenses.typeVendorPlaceholder')}
+            value={values.supplierId}
+            items={suppliers ?? []}
+            getItemValue={(s) => s.id}
+            getItemLabel={(s) => s.name}
+            getItemSubtitle={(s) => (s.phone ? `${t('common.phone')}: ${s.phone}` : undefined)}
+            onSelect={(supplier) => set('supplierId', supplier?.id ?? null)}
+            onSearchChange={setSupplierSearch}
+            searchQuery={supplierSearch}
+            emptyText={t('expenses.noMatchingVendors')}
+          />
+
+          {/* Receipt Attachment Photo */}
+          <Text className="text-xs font-medium text-muted-foreground mb-2">{t('expenses.receiptAttachment')}</Text>
+          {values.receiptPath ? (
+            <View className="flex-row items-center gap-3">
+              <Image source={{ uri: values.receiptPath }} className="h-20 w-20 rounded-2xl" resizeMode="cover" />
+              <View className="gap-2">
+                <Pressable
+                  onPress={() => setShowPickerModal(true)}
+                  className="px-3 py-1.5 rounded-xl bg-muted self-start"
+                >
+                  <Text className="text-xs font-semibold text-primary">{t('expenses.changePhoto')}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => set('receiptPath', null)}
+                  className="px-3 py-1.5 rounded-xl bg-destructive/10 self-start flex-row items-center gap-1"
+                >
+                  <Icon as={Trash2} size={12} className="text-destructive" />
+                  <Text className="text-xs font-semibold text-destructive">{t('common.remove')}</Text>
+                </Pressable>
               </View>
-            )}
-          </>
-        )}
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => setShowPickerModal(true)}
+              className="h-24 w-full items-center justify-center rounded-2xl bg-muted border border-dashed border-border active:scale-98"
+            >
+              <View className="flex-row items-center gap-2">
+                <Icon as={Camera} size={20} className="text-primary" />
+                <Text className="text-xs font-bold text-primary">{t('expenses.attachReceiptPhoto')}</Text>
+              </View>
+            </Pressable>
+          )}
+        </Card>
 
-        <Text className="text-sm font-medium mb-2 text-neutral-700 dark:text-neutral-300">Receipt Photo (optional)</Text>
-        <Pressable
-          onPress={captureReceipt}
-          className="h-24 w-24 items-center justify-center rounded-card bg-neutral-100 dark:bg-neutral-700 mb-6"
-        >
-          <Camera size={22} color="#94a3b8" />
-        </Pressable>
-
-        {error && <Text className="text-danger text-sm mb-4">{error}</Text>}
+        {error && <Text className="text-xs font-bold text-destructive mb-4 px-1">{error}</Text>}
       </ScrollView>
 
-      <View className="px-4 pb-6 pt-3">
-        <Button onPress={handleSubmit} loading={submitting}>
-          <Text>{submitLabel}</Text>
+      {/* Sticky Action Footer */}
+      <View className="px-4 pb-6 pt-3 border-t border-border bg-background">
+        <Button onPress={handleSubmit} loading={submitting} className="h-14 rounded-2xl bg-primary flex-row items-center justify-center gap-2">
+          <Icon as={Check} size={18} className="text-primary-foreground" />
+          <Text className="text-base font-bold text-primary-foreground">{submitLabel}</Text>
         </Button>
       </View>
+
+      {/* Attachment Option Modal */}
+      <Modal visible={showPickerModal} transparent animationType="fade">
+        <Pressable onPress={() => setShowPickerModal(false)} className="flex-1 bg-black/50 items-center justify-end p-4">
+          <View className="w-full rounded-3xl bg-card p-5 border border-border">
+            <View className="flex-row items-center justify-between mb-4">
+              <Text className="text-base font-bold text-foreground">{t('expenses.attachBillOrReceipt')}</Text>
+              <Pressable onPress={() => setShowPickerModal(false)} className="p-1">
+                <Icon as={X} size={20} className="text-muted-foreground" />
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={handleOpenInAppCamera}
+              className="flex-row items-center gap-3 p-4 rounded-2xl bg-muted mb-3 active:scale-98"
+            >
+              <Icon as={Camera} size={20} className="text-primary" />
+              <View>
+                <Text className="font-bold text-sm text-foreground">{t('expenses.takeCameraPhoto')}</Text>
+                <Text className="text-xs text-muted-foreground">{t('expenses.takeCameraSub')}</Text>
+              </View>
+            </Pressable>
+
+            <Pressable
+              onPress={pickReceiptFromLibrary}
+              className="flex-row items-center gap-3 p-4 rounded-2xl bg-muted active:scale-98"
+            >
+              <Icon as={ImageIcon} size={20} className="text-primary" />
+              <View>
+                <Text className="font-bold text-sm text-foreground">{t('expenses.chooseFromGallery')}</Text>
+                <Text className="text-xs text-muted-foreground">{t('expenses.chooseFromGallerySub')}</Text>
+              </View>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
+
+      {/* In-App Camera View Modal */}
+      <CameraCaptureModal
+        visible={showCameraModal}
+        onClose={() => setShowCameraModal(false)}
+        onCaptured={(uri) => set('receiptPath', uri)}
+      />
     </View>
   );
 }

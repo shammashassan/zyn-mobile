@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
 import { CheckCircle2, XCircle, Info } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
+import { Icon } from '@/components/ui/icon';
 import { useUiStore } from '@/stores/uiStore';
 
 const ICONS = {
@@ -12,10 +13,10 @@ const ICONS = {
   info: Info,
 };
 
-const COLORS = {
-  success: '#16a34a',
-  error: '#dc2626',
-  info: '#2563eb',
+const ICON_CLASS = {
+  success: 'text-primary',
+  error: 'text-destructive',
+  info: 'text-primary',
 };
 
 export function ToastHost() {
@@ -29,16 +30,16 @@ export function ToastHost() {
   }, [toast, clearToast]);
 
   if (!toast) return null;
-  const Icon = ICONS[toast.variant];
+  const ToastIcon = ICONS[toast.variant];
 
   return (
     <View pointerEvents="none" className="absolute top-14 left-0 right-0 items-center z-50">
       <Animated.View
         entering={FadeInDown.duration(200)}
         exiting={FadeOutUp.duration(200)}
-        className="flex-row items-center gap-2 rounded-full bg-neutral-900 px-4 py-2.5 shadow-lg"
+        className="flex-row items-center gap-2 rounded-full bg-muted px-4 py-2.5 shadow-lg"
       >
-        <Icon size={16} color={COLORS[toast.variant]} />
+        <Icon as={ToastIcon} size={16} className={ICON_CLASS[toast.variant]} />
         <Text className="text-white text-sm font-medium">{toast.message}</Text>
       </Animated.View>
     </View>

@@ -35,7 +35,10 @@ export function useSupplierPayments(supplierId: string | undefined) {
 
 function useInvalidateSuppliers() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: ['suppliers'] });
+  return () => {
+    queryClient.invalidateQueries({ queryKey: ['suppliers'] });
+    queryClient.invalidateQueries({ queryKey: ['statements'] });
+  };
 }
 
 export function useCreateSupplier() {
@@ -52,6 +55,14 @@ export function useUpdateSupplier() {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<NewSupplier> }) =>
       suppliersRepo.updateSupplier(id, data),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteSupplier() {
+  const invalidate = useInvalidateSuppliers();
+  return useMutation({
+    mutationFn: (id: string) => suppliersRepo.deleteSupplier(id),
     onSuccess: invalidate,
   });
 }

@@ -15,7 +15,8 @@ export async function getAllSuppliers(params: { search?: string } = {}) {
 }
 
 export async function getSupplierById(id: string) {
-  return db.select().from(suppliers).where(eq(suppliers.id, id)).get();
+  const result = db.select().from(suppliers).where(eq(suppliers.id, id)).get();
+  return result ?? null;
 }
 
 export async function createSupplier(data: Omit<NewSupplier, 'id' | 'createdAt' | 'updatedAt' | 'balance'>) {
@@ -34,6 +35,10 @@ export async function updateSupplier(id: string, data: Partial<NewSupplier>) {
     .where(eq(suppliers.id, id))
     .returning()
     .get();
+}
+
+export async function deleteSupplier(id: string) {
+  return db.delete(suppliers).where(eq(suppliers.id, id)).run();
 }
 
 export async function getSupplierPurchases(supplierId: string) {

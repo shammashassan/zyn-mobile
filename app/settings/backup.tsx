@@ -1,8 +1,7 @@
 import * as React from 'react';
 import { useState } from 'react';
-import { View, Pressable } from 'react-native';
+import { View, Pressable, ScrollView, Modal } from 'react-native';
 import { router } from 'expo-router';
-import { useColorScheme } from 'nativewind';
 import * as DocumentPicker from 'expo-document-picker';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Download, Upload, AlertTriangle } from 'lucide-react-native';
@@ -10,15 +9,20 @@ import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { AlertModal, type AlertType } from '@/components/shared/alert-modal';
+import { PageHeader } from '@/components/shared/page-header';
 import * as backupService from '@/services/backup.service';
+import { useTranslation } from '@/lib/i18n';
+import { withLockSuppression } from '@/stores/appLockStore';
 
 export default function BackupScreen() {
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
+  const { t } = useTranslation();
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const queryClient = useQueryClient();
+  const [exportModalVisible, setExportModalVisible] = useState(false);
+  const [backupData, setBackupData] = useState<{ uri: string; filename: string } | null>(null);
 
   const [modalState, setModalState] = useState<{
     visible: boolean;
@@ -35,7 +39,7 @@ export default function BackupScreen() {
     title: string,
     message?: string,
     type: AlertType = 'info',
-    confirmText = 'OK',
+    confirmText = t('common.ok'),
     onConfirm?: () => void,
     cancelText?: string,
     onCancel?: () => void,
@@ -64,95 +68,163 @@ export default function BackupScreen() {
     setExporting(true);
     try {
       const uri = await backupService.exportBackup();
-      await backupService.shareBackup(uri);
-    } catch (e) {
-      showAlert('Export failed', e instanceof Error ? e.message : 'Could not create backup.', 'danger');
-    } finally {
+      const filename = uri.split('/').pop() || 'zynmobile-backup.json';
+      setBackupData({ uri, filename });
       setExporting(false);
+      setExportModalVisible(true);
+    } catch (e) {
+      setExporting(false);
+      showAlert(t('backup.exportFailed'), e instanceof Error ? e.message : t('backup.couldNotCreateBackup'), 'danger');
     }
   }
 
   async function handleImport() {
-    const result = await DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true });
+    const result = await withLockSuppression(() => DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true }));
     if (result.canceled || !result.assets[0]) return;
 
     setImporting(true);
     try {
       const backup = await backupService.readBackupFile(result.assets[0].uri);
       const rowCount = Object.values(backup.tables).reduce((sum, rows) => sum + rows.length, 0);
+      const businessName = backup.businessName ?? t('backup.unnamedBusiness');
+      const dateStr = new Date(backup.exportedAt).toLocaleDateString();
 
       showAlert(
-        'Restore this backup?',
-        `${backup.businessName ?? 'Unnamed business'} · ${rowCount} records · exported ${new Date(backup.exportedAt).toLocaleDateString()}\n\nThis replaces ALL current data on this device. This cannot be undone.`,
+        t('backup.restoreConfirmTitle'),
+        t('backup.restoreConfirmMsg', { businessName, count: rowCount, date: dateStr }),
         'danger',
-        'Restore',
+        t('backup.restore'),
         async () => {
           try {
             await backupService.restoreBackup(backup);
             queryClient.invalidateQueries();
-            showAlert('Restore complete', 'Your data has been restored.', 'success', 'OK', () => {
+            showAlert(t('backup.restoreComplete'), t('backup.dataRestoredMsg'), 'success', t('common.ok'), () => {
               router.replace('/(tabs)');
             });
           } catch (e) {
-            showAlert('Restore failed', e instanceof Error ? e.message : 'Could not restore backup.', 'danger');
+            showAlert(t('backup.restoreFailed'), e instanceof Error ? e.message : t('backup.couldNotRestoreBackup'), 'danger');
           } finally {
             setImporting(false);
           }
         },
-        'Cancel',
+        t('common.cancel'),
         () => setImporting(false),
       );
     } catch (e) {
-      showAlert('Invalid backup', e instanceof Error ? e.message : 'Could not read this file.', 'danger');
+      showAlert(t('backup.invalidBackup'), e instanceof Error ? e.message : t('backup.couldNotReadFile'), 'danger');
       setImporting(false);
     }
   }
 
   return (
     <Screen>
-      <View className="flex-row items-center px-4 pt-2 pb-2">
-        <Pressable onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={22} color={isDark ? '#f8fafc' : '#0f172a'} />
-        </Pressable>
-        <Text className="text-lg font-semibold ml-1 text-neutral-900 dark:text-neutral-50">Backup & Restore</Text>
-      </View>
+      <PageHeader
+        title={t('backup.title')}
+        subtitle={t('backup.subtitle')}
+        showBack
+      />
 
-      <View className="px-4">
-        <Card className="mb-4">
-          <Text className="font-semibold mb-1 text-neutral-900 dark:text-neutral-50">Export Backup</Text>
-          <Text className="text-neutral-500 dark:text-neutral-400 text-sm mb-3">
-            Save all your data as a JSON file — send it to yourself via WhatsApp, Email, or save to
-            Files/Drive.
+      <ScrollView className="flex-1" contentContainerClassName="px-4 py-4">
+        {/* Export Backup */}
+        <Card className="p-4 rounded-card bg-card border border-border mb-4 shadow-sm">
+          <View className="flex-row items-center gap-2 mb-2">
+            <Icon as={Download} size={18} className="text-primary" />
+            <Text className="font-bold text-base text-foreground">{t('backup.exportBackup')}</Text>
+          </View>
+          <Text className="text-muted-foreground text-xs mb-4 leading-relaxed">
+            {t('backup.exportDescription')}
           </Text>
-          <Button onPress={handleExport} loading={exporting}>
-            <View className="flex-row items-center gap-2">
-              <Download size={16} color="#fff" />
-              <Text className="text-white font-semibold">Export Backup</Text>
+          <Button onPress={handleExport} loading={exporting} className="rounded-2xl h-12 bg-primary active:opacity-90 shadow-sm">
+            <View className="flex-row items-center justify-center gap-2">
+              <Icon as={Download} size={18} className="text-primary-foreground" />
+              <Text className="text-primary-foreground font-bold">{t('backup.exportBackupFile')}</Text>
             </View>
           </Button>
         </Card>
 
-        <Card className="mb-4">
-          <Text className="font-semibold mb-1 text-neutral-900 dark:text-neutral-50">Restore Backup</Text>
-          <Text className="text-neutral-500 dark:text-neutral-400 text-sm mb-3">
-            Pick a previously exported JSON file to restore your data.
+        {/* Restore Backup */}
+        <Card className="p-4 rounded-card bg-card border border-border mb-4 shadow-sm">
+          <View className="flex-row items-center gap-2 mb-2">
+            <Icon as={Upload} size={18} className="text-primary" />
+            <Text className="font-bold text-base text-foreground">{t('backup.restoreBackup')}</Text>
+          </View>
+          <Text className="text-muted-foreground text-xs mb-4 leading-relaxed">
+            {t('backup.restoreDescription')}
           </Text>
-          <Button variant="outline" onPress={handleImport} loading={importing}>
-            <View className="flex-row items-center gap-2">
-              <Upload size={16} color={isDark ? '#60a5fa' : '#2563eb'} />
-              <Text className="text-neutral-900 dark:text-neutral-50 font-semibold">Choose File to Restore</Text>
+          <Button
+            variant="outline"
+            onPress={handleImport}
+            loading={importing}
+            className="rounded-2xl h-12 border-border active:opacity-90"
+          >
+            <View className="flex-row items-center justify-center gap-2">
+              <Icon as={Upload} size={18} className="text-primary" />
+              <Text className="text-foreground font-bold">{t('backup.chooseFileToRestore')}</Text>
             </View>
           </Button>
         </Card>
 
-        <View className="flex-row items-start gap-2 px-2">
-          <AlertTriangle size={16} color="#d97706" className="mt-0.5" />
-          <Text className="text-neutral-500 dark:text-neutral-400 text-xs flex-1">
-            Restoring a backup replaces every record currently on this device. There is no undo — export
-            a fresh backup first if you want to keep the current data too.
+        {/* Warning Notice */}
+        <View className="flex-row items-start gap-2.5 p-3.5 rounded-2xl bg-warning/10 border border-warning/20">
+          <Icon as={AlertTriangle} size={18} className="text-warning mt-0.5" />
+          <Text className="text-warning text-xs leading-relaxed flex-1">
+            {t('backup.warningNotice')}
           </Text>
         </View>
-      </View>
+      </ScrollView>
+
+      {/* Custom Export Options Modal */}
+      <Modal transparent visible={exportModalVisible} animationType="fade" onRequestClose={() => setExportModalVisible(false)}>
+        <View className="flex-1 items-center justify-center bg-black/60 px-6">
+          <View className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 shadow-xl">
+            <Text className="text-xl font-bold mb-2 text-foreground text-center">{t('backup.exportOptionsTitle')}</Text>
+            <Text className="text-sm text-muted-foreground mb-6 leading-5 text-center px-2">{t('backup.exportOptionsMessage')}</Text>
+
+            <View className="flex-col gap-3">
+              <Button
+                onPress={async () => {
+                  setExportModalVisible(false);
+                  if (!backupData) return;
+                  setExporting(true);
+                  try {
+                    await withLockSuppression(() => backupService.saveBackupToDevice(backupData.uri, backupData.filename));
+                    showAlert(t('common.success'), t('backup.savedSuccessfully'), 'success');
+                  } catch (e) {
+                    if (e instanceof Error && e.message.includes('Permission denied')) return;
+                    showAlert(t('common.error'), e instanceof Error ? e.message : t('backup.errorSavingBackup'), 'danger');
+                  } finally {
+                    setExporting(false);
+                  }
+                }}
+                className="w-full"
+              >
+                <Text>{t('backup.saveToDevice')}</Text>
+              </Button>
+              
+              <Button
+                variant="secondary"
+                onPress={async () => {
+                  setExportModalVisible(false);
+                  if (backupData) {
+                    await withLockSuppression(() => backupService.shareBackup(backupData.uri));
+                  }
+                }}
+                className="w-full"
+              >
+                <Text>{t('backup.shareBackupOption')}</Text>
+              </Button>
+              
+              <Button
+                variant="ghost"
+                onPress={() => setExportModalVisible(false)}
+                className="w-full mt-1"
+              >
+                <Text className="text-muted-foreground">{t('common.cancel')}</Text>
+              </Button>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <AlertModal
         visible={modalState.visible}

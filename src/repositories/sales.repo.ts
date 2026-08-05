@@ -27,9 +27,23 @@ export interface CreateSaleParams {
 }
 
 async function getNextSaleNumber(): Promise<string> {
-  const row = await db.select({ count: sql<number>`count(*)` }).from(sales).get();
+  const date = new Date();
+  const startOfDay = new Date(date);
+  startOfDay.setHours(0, 0, 0, 0);
+
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const dateStr = `${yyyy}${mm}${dd}`;
+
+  const row = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(sales)
+    .where(gte(sales.createdAt, startOfDay.getTime()))
+    .get();
+
   const next = (row?.count ?? 0) + 1;
-  return `SALE-${String(next).padStart(5, '0')}`;
+  return `SALE-${dateStr}-${String(next).padStart(4, '0')}`;
 }
 
 function computeTotals(items: CartLine[], discountType: 'amount' | 'percent', discountValue: number, taxRate: number) {
@@ -180,6 +194,8 @@ export interface SaleListParams {
   fromDate?: number;
   toDate?: number;
   limit?: number;
+  search?: string;
+  offset?: number;
 }
 
 export async function getAllSales(params: SaleListParams = {}) {
@@ -196,6 +212,44 @@ export async function getAllSales(params: SaleListParams = {}) {
     .orderBy(desc(sales.createdAt));
 
   return limit ? query.limit(limit) : query;
+}
+
+export async function getSalesPaginated(params: SaleListParams = {}) {
+  const { type, search, fromDate, toDate, limit = 30, offset = 0 } = params;
+  const conditions = [];
+  if (type) conditions.push(eq(sales.type, type));
+  if (fromDate) conditions.push(gte(sales.createdAt, fromDate));
+  if (toDate) conditions.push(lte(sales.createdAt, toDate));
+  if (search && search.trim()) {
+    const q = `%${search.trim().toLowerCase()}%`;
+    conditions.push(
+      sql`(lower(${sales.saleNumber}) LIKE ${q} OR lower(coalesce(${sales.customerName}, '')) LIKE ${q} OR lower(${sales.status}) LIKE ${q})`
+    );
+  }
+
+  const whereClause = conditions.length ? and(...conditions) : undefined;
+
+  const items = await db
+    .select()
+    .from(sales)
+    .where(whereClause)
+    .orderBy(desc(sales.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  const countRow = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(sales)
+    .where(whereClause)
+    .get();
+
+  const totalCount = countRow?.count ?? 0;
+
+  return {
+    items,
+    totalCount,
+    hasMore: offset + items.length < totalCount,
+  };
 }
 
 export async function getRecentSales(limit = 5) {

@@ -5,6 +5,8 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { X } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
+import { useTranslation } from '@/lib/i18n';
 
 export function BarcodeScannerModal({
   visible,
@@ -17,6 +19,7 @@ export function BarcodeScannerModal({
 }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
+  const { t } = useTranslation();
 
   function handleScan(result: { data: string }) {
     if (scanned) return;
@@ -30,19 +33,19 @@ export function BarcodeScannerModal({
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View className="flex-1 bg-black">
         <View className="flex-row items-center justify-between px-4 pt-14 pb-3">
-          <Text className="text-white text-lg font-semibold">Scan Barcode</Text>
+          <Text className="text-white text-lg font-semibold">{t('common.scanBarcode')}</Text>
           <Pressable onPress={onClose} className="p-2">
-            <X size={22} color="#fff" />
+            <Icon as={X} size={22} className="text-white" />
           </Pressable>
         </View>
 
         {!permission?.granted ? (
           <View className="flex-1 items-center justify-center px-8">
             <Text className="text-white text-center mb-4">
-              Camera access is needed to scan barcodes.
+              {t('common.cameraAccessNeeded')}
             </Text>
             <Button onPress={requestPermission}>
-              <Text>Grant Camera Access</Text>
+              <Text>{t('common.grantCameraAccess')}</Text>
             </Button>
           </View>
         ) : (
@@ -59,7 +62,7 @@ export function BarcodeScannerModal({
               <View className="h-48 w-72 rounded-2xl border-2 border-white/80" />
             </View>
             <View className="absolute bottom-10 left-0 right-0 items-center">
-              <Text className="text-white/80 text-sm">Align the barcode within the frame</Text>
+              <Text className="text-white/80 text-sm">{t('common.alignBarcode')}</Text>
             </View>
           </View>
         )}

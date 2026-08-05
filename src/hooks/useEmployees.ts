@@ -56,6 +56,14 @@ export function useUpdateEmployee() {
   });
 }
 
+export function useDeactivateEmployee() {
+  const invalidate = useInvalidateEmployees();
+  return useMutation({
+    mutationFn: (id: string) => employeesRepo.deactivateEmployee(id),
+    onSuccess: invalidate,
+  });
+}
+
 export function usePaySalary() {
   const invalidate = useInvalidateEmployees();
   const queryClient = useQueryClient();

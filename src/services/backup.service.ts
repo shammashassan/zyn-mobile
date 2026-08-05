@@ -1,5 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
 import { db } from '@/db/client';
 import * as schema from '@/db/schema';
 import { format } from 'date-fns';
@@ -61,6 +62,22 @@ export async function exportBackup(): Promise<string> {
 export async function shareBackup(uri: string): Promise<void> {
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: 'Save ZynMobile Backup' });
+  }
+}
+
+export async function saveBackupToDevice(uri: string, filename: string): Promise<void> {
+  if (Platform.OS === 'android') {
+    const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+    if (permissions.granted) {
+      const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+      const newUri = await FileSystem.StorageAccessFramework.createFileAsync(permissions.directoryUri, filename, 'application/json');
+      await FileSystem.writeAsStringAsync(newUri, base64, { encoding: FileSystem.EncodingType.Base64 });
+    } else {
+      throw new Error('Permission denied to save file.');
+    }
+  } else {
+    // For iOS, the standard way to save to Files is via the Share sheet
+    await shareBackup(uri);
   }
 }
 

@@ -5,7 +5,9 @@ import { X } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/lib/i18n';
 
 const METHODS = ['cash', 'card', 'transfer'] as const;
 
@@ -22,6 +24,7 @@ export function RecordPaymentModal({
   currencySymbol: string;
   submitting?: boolean;
 }) {
+  const { t } = useTranslation();
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<(typeof METHODS)[number]>('cash');
   const [note, setNote] = useState('');
@@ -41,15 +44,15 @@ export function RecordPaymentModal({
         className="flex-1 justify-end"
       >
         <Pressable className="flex-1 bg-black/40" onPress={onClose} />
-        <View className="bg-white dark:bg-surface-dark rounded-t-3xl px-5 pt-5 pb-8">
+        <View className="bg-card rounded-t-3xl px-5 pt-5 pb-8 border-t border-border">
           <View className="flex-row items-center justify-between mb-4">
-            <Text className="text-lg font-semibold">Record Payment</Text>
+            <Text className="text-lg font-semibold text-foreground">{t('suppliers.recordPayment')}</Text>
             <Pressable onPress={onClose} hitSlop={8}>
-              <X size={20} color="#64748b" />
+              <Icon as={X} size={20} className="text-muted-foreground" />
             </Pressable>
           </View>
 
-          <Text className="text-sm font-medium mb-2 text-neutral-700">Amount</Text>
+          <Text className="text-sm font-medium mb-2 text-foreground">{t('common.amount')}</Text>
           <Input
             placeholder={`${currencySymbol} 0`}
             value={amount}
@@ -59,27 +62,26 @@ export function RecordPaymentModal({
             autoFocus
           />
 
-          <Text className="text-sm font-medium mb-2 text-neutral-700">Payment Method</Text>
+          <Text className="text-sm font-medium mb-2 text-foreground">{t('sales.paymentMethod')}</Text>
           <View className="flex-row gap-2 mb-4">
             {METHODS.map((m) => (
               <Pressable
                 key={m}
                 onPress={() => setMethod(m)}
-                className={cn(
-                  'flex-1 items-center rounded-btn border py-3 capitalize',
-                  method === m ? 'border-primary bg-primary-light' : 'border-border',
-                )}
+                className={cn( 'flex-1 items-center justify-center rounded-btn border py-3 px-1 capitalize', method === m ? 'border-primary bg-primary/10' : 'border-border bg-card', )}
               >
-                <Text className={method === m ? 'text-primary font-semibold' : ''}>{m}</Text>
+                <Text className={cn('text-center', method === m ? 'text-primary font-semibold' : '')}>
+                  {m === 'cash' ? t('sales.cash') : m === 'card' ? t('sales.card') : t('salary.bankTransfer')}
+                </Text>
               </Pressable>
             ))}
           </View>
 
-          <Text className="text-sm font-medium mb-2 text-neutral-700">Note (optional)</Text>
+          <Text className="text-sm font-medium mb-2 text-foreground">{t('common.notes')}</Text>
           <Input value={note} onChangeText={setNote} className="mb-6" />
 
           <Button onPress={submit} loading={submitting}>
-            <Text>Record Payment</Text>
+            <Text>{t('suppliers.recordPayment')}</Text>
           </Button>
         </View>
       </KeyboardAvoidingView>

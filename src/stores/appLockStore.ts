@@ -13,6 +13,8 @@ interface AppLockState {
   biometricEnabled: boolean;
   graceMinutes: number; // 0 = immediately
   isLocked: boolean;
+  suppressLock: boolean;
+  setSuppressLock: (suppress: boolean) => void;
   setEnabled: (enabled: boolean) => void;
   setBiometricEnabled: (enabled: boolean) => void;
   setGraceMinutes: (minutes: number) => void;
@@ -28,6 +30,9 @@ export const useAppLockStore = create<AppLockState>((set, get) => ({
   biometricEnabled: storage.getBoolean(KEYS.biometric) ?? false,
   graceMinutes: storage.getNumber(KEYS.graceMinutes) ?? 0,
   isLocked: storage.getBoolean(KEYS.enabled) ?? false,
+  suppressLock: false,
+
+  setSuppressLock: (suppress) => set({ suppressLock: suppress }),
 
   setEnabled: (enabled) => {
     storage.set(KEYS.enabled, enabled);
@@ -46,12 +51,13 @@ export const useAppLockStore = create<AppLockState>((set, get) => ({
   unlock: () => set({ isLocked: false }),
 
   onAppBackgrounded: () => {
+    if (get().suppressLock) return;
     storage.set(KEYS.lastBackgroundedAt, Date.now());
   },
 
   checkShouldLock: () => {
-    const { enabled, graceMinutes } = get();
-    if (!enabled) return false;
+    const { enabled, graceMinutes, suppressLock } = get();
+    if (!enabled || suppressLock) return false;
     if (graceMinutes === 0) return true;
 
     const lastBackgrounded = storage.getNumber(KEYS.lastBackgroundedAt);
@@ -60,3 +66,16 @@ export const useAppLockStore = create<AppLockState>((set, get) => ({
     return elapsedMinutes >= graceMinutes;
   },
 }));
+
+/** Helper to run a system activity (like ImagePicker / DocumentPicker) without triggering App Lock. */
+export async function withLockSuppression<T>(action: () => Promise<T>): Promise<T> {
+  const store = useAppLockStore.getState();
+  store.setSuppressLock(true);
+  try {
+    return await action();
+  } finally {
+    setTimeout(() => {
+      useAppLockStore.getState().setSuppressLock(false);
+    }, 500);
+  }
+}
