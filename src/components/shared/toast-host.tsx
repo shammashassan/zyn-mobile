@@ -37,10 +37,10 @@ export function ToastHost() {
       <Animated.View
         entering={FadeInDown.duration(200)}
         exiting={FadeOutUp.duration(200)}
-        className="flex-row items-center gap-2 rounded-full bg-muted px-4 py-2.5 shadow-lg"
+        className="flex-row items-center gap-2 rounded-full bg-popover border border-border px-4 py-2.5 shadow-lg"
       >
         <Icon as={ToastIcon} size={16} className={ICON_CLASS[toast.variant]} />
-        <Text className="text-white text-sm font-medium">{toast.message}</Text>
+        <Text className="text-popover-foreground text-sm font-medium">{toast.message}</Text>
       </Animated.View>
     </View>
   );

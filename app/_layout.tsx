@@ -1,14 +1,15 @@
 import '../global.css';
 import * as React from 'react';
 import { useEffect, useCallback } from 'react';
-import { Stack, router, useRootNavigationState } from 'expo-router';
+import { LogBox, View, Text, AppState, type AppStateStatus } from 'react-native';
+import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
+import { Stack, router, useRootNavigationState, useSegments } from 'expo-router';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useColorScheme } from 'nativewind';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { View, Text, AppState, type AppStateStatus } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import migrations from '@/db/migrations/migrations';
@@ -20,7 +21,23 @@ import { ToastHost } from '@/components/shared/toast-host';
 import { registerLowStockBackgroundTask } from '@/lib/backgroundTasks';
 import { PortalHost } from '@rn-primitives/portal';
 import { useTranslation } from '@/lib/i18n';
+import { useTrialStatus } from '@/hooks/useTrial';
+import { syncTrialNotifications } from '@/lib/notifications';
 import '@/stores/themeStore';
+
+LogBox.ignoreLogs([
+  '`new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method',
+  '`new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method',
+]);
+
+try {
+  configureReanimatedLogger({
+    level: ReanimatedLogLevel.warn,
+    strict: false,
+  });
+} catch (e) {
+  // Ignore if not available
+}
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -108,6 +125,42 @@ function AppLockGate() {
   return null;
 }
 
+/**
+ * Monitors trial status and redirects to /trial-expired when the trial lapses.
+ * Enforces lock across all routes and tabs unless activated or on trial-expired screen.
+ * Does NOT redirect while the biometric/PIN lock screen is active.
+ */
+function TrialGate() {
+  const { data: trial } = useTrialStatus();
+  const rootNavigationState = useRootNavigationState();
+  const segments = useSegments();
+  const isLocked = useAppLockStore((s) => s.isLocked);
+
+  useEffect(() => {
+    if (trial) {
+      syncTrialNotifications(trial);
+    }
+  }, [trial]);
+
+  useEffect(() => {
+    if (!rootNavigationState?.key || !trial) return;
+
+    // Don't redirect while the app lock / biometric screen is showing
+    if (isLocked) return;
+
+    const currentRoute = segments[0] as string | undefined;
+
+    // Allow onboarding screen and trial-expired screen
+    if (currentRoute === 'trial-expired' || currentRoute === 'onboarding') return;
+
+    if (trial.isExpired && !trial.isActivated) {
+      router.replace('/trial-expired');
+    }
+  }, [trial, rootNavigationState?.key, segments, isLocked]);
+
+  return null;
+}
+
 const navDarkTheme = {
   ...DarkTheme,
   colors: {
@@ -150,6 +203,7 @@ export default function RootLayout() {
             <ThemeProvider value={navTheme}>
               <StatusBar style={isDark ? 'light' : 'dark'} />
               <AppLockGate />
+              <TrialGate />
               <ToastHost />
               <Stack
                 screenOptions={{
@@ -162,6 +216,7 @@ export default function RootLayout() {
                 <Stack.Screen name="lock" options={{ gestureEnabled: false, animation: 'fade' }} />
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="settings" options={{ headerShown: false, presentation: 'card' }} />
+                <Stack.Screen name="trial-expired" options={{ gestureEnabled: false, animation: 'fade' }} />
               </Stack>
               <PortalHost />
             </ThemeProvider>

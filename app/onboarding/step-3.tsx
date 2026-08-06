@@ -18,6 +18,7 @@ import { requestNotificationPermission } from '@/lib/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { initTrial } from '@/services/trial.service';
 
 export default function Step3() {
   const {
@@ -61,6 +62,7 @@ export default function Step3() {
       });
       await seedDefaultExpenseCategories();
       await requestNotificationPermission();
+      await initTrial();
       queryClient.invalidateQueries();
       router.replace('/(tabs)');
     } finally {

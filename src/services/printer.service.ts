@@ -1,8 +1,10 @@
 import * as thermalPrinter from '@/lib/thermal-printer';
 import type { ReceiptNode, PaperWidthMm } from '@/lib/thermal-printer';
-import { getSetting, SETTINGS_KEYS } from '@/repositories/settings.repo';
+import { getSetting, getAllSettings, SETTINGS_KEYS } from '@/repositories/settings.repo';
+import { getEffectiveQrCodeUrl } from '@/lib/qr-generator';
 import { formatMoney } from '@/lib/currency';
 import { format } from 'date-fns';
+import * as FileSystem from 'expo-file-system/legacy';
 import type { Sale, SaleItem, Purchase, PurchaseItem, SalaryPayment, Employee } from '@/db/schema';
 
 export type SaleWithItems = Sale & { items: SaleItem[] };
@@ -21,6 +23,7 @@ interface BusinessInfo {
   logoPath: string | null;
   receiptFooter: string | null;
   currencySymbol: string;
+  settingsMap: Record<string, string | null>;
 }
 
 function sanitizeSymbolForPrinter(symbol: string): string {
@@ -32,15 +35,17 @@ function sanitizeSymbolForPrinter(symbol: string): string {
 
 async function getBusinessInfo(): Promise<BusinessInfo> {
   const rawSymbol = (await getSetting(SETTINGS_KEYS.currencySymbol)) || '₹';
+  const settingsMap = await getAllSettings();
   return {
-    name: (await getSetting(SETTINGS_KEYS.businessName)) || 'My Shop',
-    address: await getSetting(SETTINGS_KEYS.address),
-    phone: await getSetting(SETTINGS_KEYS.phone),
-    taxLabel: await getSetting(SETTINGS_KEYS.taxLabel),
-    taxNumber: await getSetting(SETTINGS_KEYS.taxNumber),
-    logoPath: await getSetting(SETTINGS_KEYS.logoPath),
-    receiptFooter: (await getSetting(SETTINGS_KEYS.receiptFooter)) || 'Thank you! Visit again.',
+    name: settingsMap[SETTINGS_KEYS.businessName] || 'My Shop',
+    address: settingsMap[SETTINGS_KEYS.address] || null,
+    phone: settingsMap[SETTINGS_KEYS.phone] || null,
+    taxLabel: settingsMap[SETTINGS_KEYS.taxLabel] || null,
+    taxNumber: settingsMap[SETTINGS_KEYS.taxNumber] || null,
+    logoPath: settingsMap[SETTINGS_KEYS.logoPath] || null,
+    receiptFooter: settingsMap[SETTINGS_KEYS.receiptFooter] || 'Thank you! Visit again.',
     currencySymbol: sanitizeSymbolForPrinter(rawSymbol),
+    settingsMap,
   };
 }
 
@@ -260,7 +265,7 @@ function header(
   if (business.phone) {
     nodes.push({ type: 'text', content: `Tel: ${business.phone}`, style: { align: 'center' } });
   }
-  if (includeTax && business.taxNumber) {
+  if (business.taxNumber) {
     nodes.push({
       type: 'text',
       content: `${business.taxLabel ?? 'Tax'}: ${business.taxNumber}`,
@@ -271,8 +276,27 @@ function header(
 }
 
 /** Standard receipt footer used by all receipt types */
-function receiptFooter(business: BusinessInfo): ReceiptNode[] {
+async function receiptFooter(business: BusinessInfo, saleTotal?: number): Promise<ReceiptNode[]> {
   const nodes: ReceiptNode[] = [{ type: 'line' }];
+
+  if (saleTotal !== undefined && saleTotal > 0) {
+    const qrInfo = getEffectiveQrCodeUrl(business.settingsMap, saleTotal);
+    if (qrInfo) {
+      nodes.push({ type: 'text', content: 'SCAN TO PAY', style: { align: 'center', bold: true } });
+      if (qrInfo.isImage) {
+        // Static local image
+        nodes.push({ type: 'image', imagePath: qrInfo.url, options: { align: 'center', widthPx: 160 } });
+      } else {
+        // Raw text (UPI URL) — printer generates QR natively
+        nodes.push({ type: 'qr', content: qrInfo.url, size: 5, align: 'center' });
+      }
+      if (qrInfo.label) {
+        nodes.push({ type: 'text', content: qrInfo.label, style: { align: 'center' } });
+      }
+      nodes.push({ type: 'line' });
+    }
+  }
+
   if (business.receiptFooter) {
     nodes.push({ type: 'text', content: business.receiptFooter, style: { align: 'center' } });
   }
@@ -304,7 +328,7 @@ function receiptFooter(business: BusinessInfo): ReceiptNode[] {
  *   ────────────────────────────────
  *   Footer
  */
-function buildWalkinReceipt(sale: SaleWithItems, business: BusinessInfo, layout: ReceiptLayoutConfig): ReceiptNode[] {
+async function buildWalkinReceipt(sale: SaleWithItems, business: BusinessInfo, layout: ReceiptLayoutConfig): Promise<ReceiptNode[]> {
   const symbol = business.currencySymbol;
   const nodes: ReceiptNode[] = [
     ...header(business, false, layout),
@@ -339,7 +363,7 @@ function buildWalkinReceipt(sale: SaleWithItems, business: BusinessInfo, layout:
     keyValueRow('Payment:', sale.paymentMethod, layout),
     keyValueRow('Received:', formatMoney(sale.amountPaid, symbol), layout),
     keyValueRow('Change:', formatMoney(sale.changeAmount, symbol), layout),
-    ...receiptFooter(business),
+    ...(await receiptFooter(business, sale.total)),
   );
 
   return nodes;
@@ -366,7 +390,7 @@ function buildWalkinReceipt(sale: SaleWithItems, business: BusinessInfo, layout:
  *   ────────────────────────────────
  *   Footer
  */
-function buildB2BReceipt(sale: SaleWithItems, business: BusinessInfo, layout: ReceiptLayoutConfig): ReceiptNode[] {
+async function buildB2BReceipt(sale: SaleWithItems, business: BusinessInfo, layout: ReceiptLayoutConfig): Promise<ReceiptNode[]> {
   const symbol = business.currencySymbol;
   const nodes: ReceiptNode[] = [
     ...header(business, true, layout),
@@ -414,7 +438,7 @@ function buildB2BReceipt(sale: SaleWithItems, business: BusinessInfo, layout: Re
   nodes.push(
     separator(layout),
     sectionTitle(`STATUS: ${sale.status.toUpperCase()}`),
-    ...receiptFooter(business),
+    ...(await receiptFooter(business, sale.total)),
   );
 
   return nodes;
@@ -442,7 +466,7 @@ function buildB2BReceipt(sale: SaleWithItems, business: BusinessInfo, layout: Re
  *   ────────────────────────────────
  *   Footer
  */
-function buildPurchaseReceipt(purchase: PurchaseWithItems, business: BusinessInfo, layout: ReceiptLayoutConfig): ReceiptNode[] {
+async function buildPurchaseReceipt(purchase: PurchaseWithItems, business: BusinessInfo, layout: ReceiptLayoutConfig): Promise<ReceiptNode[]> {
   const symbol = business.currencySymbol;
   const nodes: ReceiptNode[] = [
     ...header(business, false, layout),
@@ -474,7 +498,7 @@ function buildPurchaseReceipt(purchase: PurchaseWithItems, business: BusinessInf
     keyValueRow('Method:', purchase.paymentMethod, layout),
     separator(layout),
     sectionTitle('Stock Updated \u2713'),
-    ...receiptFooter(business),
+    ...(await receiptFooter(business)),
   );
 
   return nodes;
@@ -500,7 +524,7 @@ function buildPurchaseReceipt(purchase: PurchaseWithItems, business: BusinessInf
  *   ────────────────────────────────
  *   Footer
  */
-function buildPaySlipReceipt(payment: SalaryPaymentWithEmployee, business: BusinessInfo, layout: ReceiptLayoutConfig): ReceiptNode[] {
+async function buildPaySlipReceipt(payment: SalaryPaymentWithEmployee, business: BusinessInfo, layout: ReceiptLayoutConfig): Promise<ReceiptNode[]> {
   const symbol = business.currencySymbol;
   const nodes: ReceiptNode[] = [
     ...header(business, false, layout),
@@ -537,7 +561,7 @@ function buildPaySlipReceipt(payment: SalaryPaymentWithEmployee, business: Busin
     ...doubleSeparator(layout),
     keyValueRow('Payment:', payment.paymentMethod, layout),
     keyValueRow('Date:', format(payment.paymentDate, 'dd MMM yyyy'), layout),
-    ...receiptFooter(business),
+    ...(await receiptFooter(business)),
   );
 
   return nodes;
@@ -566,10 +590,9 @@ export const PrinterService = {
 
     const business = await getBusinessInfo();
     const layout = RECEIPT_LAYOUTS[paperWidthMm];
-    const content =
-      sale.type === 'walkin'
-        ? buildWalkinReceipt(sale, business, layout)
-        : buildB2BReceipt(sale, business, layout);
+    const content = sale.type === 'walkin'
+        ? await buildWalkinReceipt(sale, business, layout)
+        : await buildB2BReceipt(sale, business, layout);
     await thermalPrinter.printDocument(address, content, paperWidthMm);
   },
 
@@ -579,7 +602,7 @@ export const PrinterService = {
 
     const business = await getBusinessInfo();
     const layout = RECEIPT_LAYOUTS[paperWidthMm];
-    const content = buildPurchaseReceipt(purchase, business, layout);
+    const content = await buildPurchaseReceipt(purchase, business, layout);
     await thermalPrinter.printDocument(address, content, paperWidthMm);
   },
 
@@ -589,7 +612,7 @@ export const PrinterService = {
 
     const business = await getBusinessInfo();
     const layout = RECEIPT_LAYOUTS[paperWidthMm];
-    const content = buildPaySlipReceipt(payment, business, layout);
+    const content = await buildPaySlipReceipt(payment, business, layout);
     await thermalPrinter.printDocument(address, content, paperWidthMm);
   },
 
@@ -610,7 +633,7 @@ export const PrinterService = {
         keyValueRow('Line width:', `${layout.lineWidth} chars`, layout),
         separator(layout),
         { type: 'qr', content: 'https://zynmobile.app', size: 5, align: 'center' },
-        ...receiptFooter(business),
+        ...(await receiptFooter(business)),
       ],
       paperWidthMm,
     );

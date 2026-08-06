@@ -1,11 +1,13 @@
 import * as React from 'react';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
+import QRCode from 'react-native-qrcode-svg';
 import {
   View,
   Pressable,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Image,
 } from 'react-native';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useColorScheme } from 'nativewind';
@@ -37,6 +39,7 @@ import { useCustomers, useCustomer } from '@/hooks/useCustomers';
 import { useSettings } from '@/hooks/useSettings';
 import { usePrinterConnected, usePrintSaleReceipt, useShareSalePDF } from '@/hooks/usePrinting';
 import { formatMoney } from '@/lib/currency';
+import { getEffectiveQrCodeUrl } from '@/lib/qr-generator';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import {
@@ -123,7 +126,18 @@ export default function NewB2BSale() {
     }
   }, [presetCustomer, customerId, setCustomer]);
 
-  const total = subtotal();
+  const [discountType, setDiscountType] = useState<'amount' | 'percent'>('amount');
+  const [discountInput, setDiscountInput] = useState('');
+
+  const cartSubtotal = subtotal();
+  const discountVal = parseFloat(discountInput) || 0;
+  const discountAmount = discountType === 'percent' ? (cartSubtotal * discountVal) / 100 : discountVal;
+  const taxableSubtotal = Math.max(0, cartSubtotal - discountAmount);
+
+  const taxRate = settings?.tax_enabled === 'true' ? parseFloat(settings?.tax_rate ?? '0') || 0 : 0;
+  const taxAmount = (taxableSubtotal * taxRate) / 100;
+  const total = taxableSubtotal + taxAmount;
+
   const received = parseFloat(amountReceived) || 0;
   const change = paymentMethod === 'credit' ? 0 : Math.max(0, received - total);
   const selectedCustomer = customers?.find((c) => c.id === customerId);
@@ -143,6 +157,9 @@ export default function NewB2BSale() {
         unitPrice: i.unitPrice,
         costPrice: i.costPrice,
       })),
+      discountType,
+      discountValue: discountVal,
+      taxRate,
       paymentMethod,
       amountPaid: paymentMethod === 'credit' ? 0 : received,
     });
@@ -223,7 +240,7 @@ export default function NewB2BSale() {
         />
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
 
-          <ScrollView className="flex-1 px-4 pt-4" keyboardShouldPersistTaps="handled">
+          <ScrollView className="flex-1 px-4 pt-4" keyboardShouldPersistTaps="handled" contentContainerClassName="pb-24">
             {/* Customer Overview Card */}
             <Card className="p-4 rounded-card bg-card border border-border mb-4 shadow-sm">
               <View className="flex-row items-center justify-between mb-2">
@@ -256,15 +273,64 @@ export default function NewB2BSale() {
               </View>
             </Card>
 
-            {/* Total Highlight Card */}
-            <Card className="p-5 rounded-card bg-primary border-0 items-center mb-5 shadow-sm">
-              <Text className="text-xs font-extrabold tracking-wider text-primary-foreground/80 uppercase mb-1">
-                {t('sales.invoiceTotalAmount')}
-              </Text>
-              <Text className="text-3xl font-black text-primary-foreground">{formatMoney(total, symbol)}</Text>
-              <Text className="text-xs font-medium text-primary-foreground/80 mt-1">
-                {items.length === 1 ? t('sales.lineItemsCount_one', { count: items.length }) : t('sales.lineItemsCount_other', { count: items.length })}
-              </Text>
+            {/* Total Highlight Card with Discount & Tax */}
+            <Card className="p-4 rounded-card bg-card border border-border mb-5 shadow-sm">
+              {/* Discount Input Row */}
+              <View className="mb-3">
+                <View className="flex-row items-center justify-between mb-1.5">
+                  <Text className="text-xs font-semibold text-foreground">{t('pos.discount')}</Text>
+                  <View className="flex-row gap-1">
+                    <Pressable
+                      onPress={() => setDiscountType('amount')}
+                      className={cn('px-2.5 py-1 rounded-lg border text-xs font-bold', discountType === 'amount' ? 'bg-primary border-primary' : 'bg-card border-border')}
+                    >
+                      <Text className={cn('text-xs font-bold', discountType === 'amount' ? 'text-primary-foreground' : 'text-muted-foreground')}>
+                        {symbol}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setDiscountType('percent')}
+                      className={cn('px-2.5 py-1 rounded-lg border text-xs font-bold', discountType === 'percent' ? 'bg-primary border-primary' : 'bg-card border-border')}
+                    >
+                      <Text className={cn('text-xs font-bold', discountType === 'percent' ? 'text-primary-foreground' : 'text-muted-foreground')}>
+                        %
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+                <Input
+                  placeholder={discountType === 'amount' ? `${symbol} 0` : '0%'}
+                  value={discountInput}
+                  onChangeText={setDiscountInput}
+                  keyboardType="decimal-pad"
+                  className="h-10 rounded-xl border border-border px-3 text-sm font-mono bg-background"
+                />
+              </View>
+
+              <View className="flex-row items-center justify-between pb-2 border-b border-border mb-2">
+                <Text className="text-xs font-semibold text-muted-foreground">{t('common.subtotal')}</Text>
+                <Text className="text-sm font-bold text-foreground">{formatMoney(cartSubtotal, symbol)}</Text>
+              </View>
+              {discountAmount > 0 && (
+                <View className="flex-row items-center justify-between pb-2 border-b border-border mb-2">
+                  <Text className="text-xs font-semibold text-muted-foreground">
+                    {t('pos.discount')} {discountType === 'percent' ? `(${discountVal}%)` : ''}
+                  </Text>
+                  <Text className="text-sm font-bold text-destructive">-{formatMoney(discountAmount, symbol)}</Text>
+                </View>
+              )}
+              {taxAmount > 0 && (
+                <View className="flex-row items-center justify-between pb-2 border-b border-border mb-2">
+                  <Text className="text-xs font-semibold text-muted-foreground">
+                    {settings?.tax_label || 'Tax'} ({taxRate}%)
+                  </Text>
+                  <Text className="text-sm font-bold text-primary">+{formatMoney(taxAmount, symbol)}</Text>
+                </View>
+              )}
+              <View className="flex-row items-center justify-between pt-1">
+                <Text className="text-sm font-black text-foreground">{t('sales.invoiceTotalAmount')}</Text>
+                <Text className="text-2xl font-black text-primary">{formatMoney(total, symbol)}</Text>
+              </View>
             </Card>
 
             {/* Payment Settlement Method */}
@@ -318,6 +384,28 @@ export default function NewB2BSale() {
                 </View>
               </View>
             )}
+
+            {(() => {
+              const qrInfo = settings ? getEffectiveQrCodeUrl(settings, total) : null;
+              if (!qrInfo) return null;
+              return (
+                <View className="items-center justify-center p-4 rounded-2xl bg-card border border-border mb-6 shadow-sm">
+                  <Text className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">
+                    {t('settings.scanToPay')}
+                  </Text>
+                  {qrInfo.isImage ? (
+                    <Image source={{ uri: qrInfo.url }} className="w-36 h-36 rounded-xl border border-border bg-white" resizeMode="contain" />
+                  ) : (
+                    <View className="p-2 bg-white rounded-xl border border-border">
+                      <QRCode value={qrInfo.url} size={130} />
+                    </View>
+                  )}
+                  {!!qrInfo.label && (
+                    <Text className="text-xs font-mono font-bold text-foreground mt-2">{qrInfo.label}</Text>
+                  )}
+                </View>
+              );
+            })()}
           </ScrollView>
 
           <View className="px-4 pb-6 pt-3 border-t border-border bg-card">

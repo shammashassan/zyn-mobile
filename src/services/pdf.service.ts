@@ -5,8 +5,9 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { format } from 'date-fns';
 import { withLockSuppression } from '@/stores/appLockStore';
-import { getSetting, SETTINGS_KEYS } from '@/repositories/settings.repo';
+import { getSetting, getAllSettings, SETTINGS_KEYS } from '@/repositories/settings.repo';
 import { formatMoney } from '@/lib/currency';
+import { getEffectiveQrCodeUrl, generateQrSvgDataUrl } from '@/lib/qr-generator';
 import type { SaleWithItems, PurchaseWithItems, SalaryPaymentWithEmployee } from './printer.service';
 import type { Statement } from '@/repositories/statements.repo';
 import type {
@@ -26,6 +27,7 @@ interface BusinessInfo {
   logoPath: string | null;
   receiptFooter: string | null;
   currencySymbol: string;
+  settingsMap: Record<string, string | null>;
 }
 
 /** Wait for any in-flight JS interactions (animations, gesture handlers) to settle
@@ -36,24 +38,60 @@ function afterInteractions(): Promise<void> {
   });
 }
 
-async function getBusinessInfo(): Promise<BusinessInfo> {
-  let base64Logo = null;
-  const logoPath = await getSetting(SETTINGS_KEYS.logoPath);
-  if (logoPath) {
-    try {
-      const ext = logoPath.split('.').pop()?.toLowerCase();
-      const mime = ext === 'png' ? 'image/png' 
-                 : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' 
-                 : ext === 'svg' ? 'image/svg+xml' 
-                 : ext === 'webp' ? 'image/webp' 
-                 : ext === 'heic' ? 'image/heic'
-                 : 'image/jpeg';
-      const b64 = await FileSystem.readAsStringAsync(logoPath, { encoding: FileSystem.EncodingType.Base64 });
-      base64Logo = `data:${mime};base64,${b64}`;
-    } catch (e) {
-      console.error('Failed to load base64 logo', e);
-    }
+async function loadLocalImageAsBase64(
+  path: string | null,
+  fallbackPrefix?: 'logo_' | 'qr_'
+): Promise<string | null> {
+  if (!path && !fallbackPrefix) return null;
+  if (path && (path.startsWith('data:') || path.startsWith('http://') || path.startsWith('https://'))) {
+    return path;
   }
+  try {
+    let safePath = path ? (path.startsWith('file://') ? path : `file://${path}`) : '';
+    let exists = false;
+
+    if (safePath) {
+      const info = await FileSystem.getInfoAsync(safePath);
+      exists = info.exists;
+    }
+
+    if (!exists && fallbackPrefix) {
+      const logoDir = `${FileSystem.documentDirectory ?? ''}business/`;
+      const files = await FileSystem.readDirectoryAsync(logoDir).catch(() => [] as string[]);
+      const matchingFile = files.find((f) => f.startsWith(fallbackPrefix));
+      if (matchingFile) {
+        safePath = `${logoDir}${matchingFile}`;
+        const info = await FileSystem.getInfoAsync(safePath);
+        exists = info.exists;
+      }
+    }
+
+    if (!exists || !safePath) return null;
+
+    const ext = safePath.split('.').pop()?.split('?')[0]?.toLowerCase();
+    const mime =
+      ext === 'png' ? 'image/png'
+      : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg'
+      : ext === 'svg' ? 'image/svg+xml'
+      : ext === 'webp' ? 'image/webp'
+      : 'image/jpeg';
+
+    const b64 = await FileSystem.readAsStringAsync(safePath, { encoding: FileSystem.EncodingType.Base64 });
+    return `data:${mime};base64,${b64}`;
+  } catch (err) {
+    console.warn('Failed to load local image for PDF:', err);
+    return null;
+  }
+}
+
+async function getBusinessInfo(): Promise<BusinessInfo> {
+  const logoPath = await getSetting(SETTINGS_KEYS.logoPath);
+  const qrImagePath = await getSetting(SETTINGS_KEYS.qrCodeImagePath);
+
+  // Avoid using the QR code image as company logo if logoPath equals qrImagePath
+  const effectiveLogoPath = logoPath && logoPath === qrImagePath ? null : logoPath;
+  const base64Logo = await loadLocalImageAsBase64(effectiveLogoPath, 'logo_');
+  const settingsMap = await getAllSettings();
 
   return {
     name: (await getSetting(SETTINGS_KEYS.businessName)) || 'My Shop',
@@ -64,6 +102,7 @@ async function getBusinessInfo(): Promise<BusinessInfo> {
     logoPath: base64Logo,
     receiptFooter: await getSetting(SETTINGS_KEYS.receiptFooter),
     currencySymbol: (await getSetting(SETTINGS_KEYS.currencySymbol)) || '₹',
+    settingsMap,
   };
 }
 
@@ -84,7 +123,12 @@ const BASE_STYLES = `
     print-color-adjust: exact;
     line-height: 1.5;
   }
-  body { padding: 48px 56px; }
+  body {
+    padding: 48px 56px 80px;
+  }
+  .page-content {
+    display: block;
+  }
 
   /* Header */
   .header {
@@ -95,13 +139,21 @@ const BASE_STYLES = `
     padding-bottom: 24px;
     border-bottom: 2px solid #e2e8f0;
   }
-  .header-left { flex: 1; }
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex: 1;
+  }
   .logo {
-    height: 54px;
-    max-width: 160px;
+    height: 60px;
+    max-width: 130px;
     object-fit: contain;
-    margin-bottom: 12px;
     display: block;
+  }
+  .business-details {
+    display: flex;
+    flex-direction: column;
   }
   .business-name {
     font-size: 24px;
@@ -240,13 +292,16 @@ const BASE_STYLES = `
 
   /* Footer */
   .doc-footer {
-    margin-top: 64px;
-    padding-top: 20px;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 12px 56px;
     border-top: 1px solid #e2e8f0;
     text-align: center;
     color: #94a3b8;
-    font-size: 12px;
-    page-break-inside: avoid;
+    font-size: 11px;
+    background: #ffffff;
   }
   .receipt-footer {
     margin-top: 16px;
@@ -258,12 +313,17 @@ const BASE_STYLES = `
 
   /* Print media */
   @media print {
-    body { padding: 32px; }
+    body { padding: 32px 32px 72px; }
     .no-print { display: none !important; }
     thead { display: table-header-group; }
     tfoot { display: table-footer-group; }
     .totals-container, .totals { page-break-inside: avoid; }
-    .doc-footer { page-break-inside: avoid; }
+    .doc-footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+    }
   }
 `;
 
@@ -285,10 +345,12 @@ function businessHeaderHtml(business: BusinessInfo, docTitle: string, docNumber:
     <div class="header">
       <div class="header-left">
         ${logoHtml}
-        <p class="business-name">${business.name}</p>
-        ${addressHtml}
-        ${phoneHtml}
-        ${taxHtml}
+        <div class="business-details">
+          <p class="business-name">${business.name}</p>
+          ${addressHtml}
+          ${phoneHtml}
+          ${taxHtml}
+        </div>
       </div>
       <div class="doc-title">
         <h2>${docTitle}</h2>
@@ -311,7 +373,7 @@ function pageShell(styles: string, body: string): string {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <style>${styles}</style>
       </head>
-      <body>${body}</body>
+      <body><div class="page-content">${body}</div></body>
     </html>
   `;
 }
@@ -319,7 +381,7 @@ function pageShell(styles: string, body: string): string {
 // ---------------------------------------------------------------------------
 // Sale invoice
 // ---------------------------------------------------------------------------
-function buildSaleInvoiceHTML(sale: SaleWithItems, business: BusinessInfo): string {
+async function buildSaleInvoiceHTML(sale: SaleWithItems, business: BusinessInfo): Promise<string> {
   const symbol = business.currencySymbol;
   const rows = sale.items
     .map(
@@ -343,6 +405,30 @@ function buildSaleInvoiceHTML(sale: SaleWithItems, business: BusinessInfo): stri
       : '';
   const statusBadgeClass =
     sale.status === 'credit' ? 'credit' : sale.status === 'partial' ? 'partial' : 'paid';
+
+  const qrInfo = getEffectiveQrCodeUrl(business.settingsMap, sale.total);
+  let qrSrc = qrInfo?.url ?? null;
+  if (qrInfo) {
+    if (!qrInfo.isImage) {
+      // Raw UPI URL — generate SVG data URI locally
+      qrSrc = generateQrSvgDataUrl(qrInfo.url);
+    } else if (qrSrc && !qrSrc.startsWith('data:') && !qrSrc.startsWith('http')) {
+      // Local static image file
+      const filename = qrSrc.split('/').pop() ?? '';
+      const pathToLoad = filename.startsWith('logo_') ? null : qrSrc;
+      qrSrc = await loadLocalImageAsBase64(pathToLoad, 'qr_');
+    }
+  }
+
+  const qrHtml = qrSrc
+    ? `<div style="text-align: center; margin-top: 20px; page-break-inside: avoid;">
+        <p style="font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: #475569; margin-bottom: 6px; text-transform: uppercase;">Scan to Pay</p>
+        <img src="${qrSrc}" style="width: 120px; height: 120px; border-radius: 8px; border: 1px solid #cbd5e1; padding: 4px; background: #fff;" />
+        ${qrInfo?.label ? `<p style="font-size: 11px; font-weight: 600; color: #64748b; margin-top: 4px; font-family: monospace;">${qrInfo.label}</p>` : ''}
+      </div>`
+    : '';
+
+  const generatedOn = format(new Date(), 'dd MMM yyyy, h:mm a');
 
   const body = `
     ${businessHeaderHtml(business, 'INVOICE', sale.saleNumber)}
@@ -373,8 +459,9 @@ function buildSaleInvoiceHTML(sale: SaleWithItems, business: BusinessInfo): stri
       <span>Payment: ${sale.paymentMethod}</span>
       <span class="badge ${statusBadgeClass}">${sale.status}</span>
     </div>
+    ${qrHtml}
     ${receiptFooterHtml(business)}
-    <div class="doc-footer">Generated by ZynMobile</div>
+    <div class="doc-footer">Generated by ZynMobile · ${generatedOn}</div>
   `;
 
   return pageShell(BASE_STYLES, body);
@@ -405,6 +492,8 @@ function buildPurchaseHTML(purchase: PurchaseWithItems, business: BusinessInfo):
     purchase.taxAmount > 0
       ? `<div class="tax"><span>Tax</span><span>+${formatMoney(purchase.taxAmount, symbol)}</span></div>`
       : '';
+
+  const generatedOn = format(new Date(), 'dd MMM yyyy, h:mm a');
 
   const body = `
     ${businessHeaderHtml(business, 'PURCHASE RECEIPT', purchase.purchaseNumber)}
@@ -437,7 +526,7 @@ function buildPurchaseHTML(purchase: PurchaseWithItems, business: BusinessInfo):
       <span>Method: ${purchase.paymentMethod}</span>
       </div>
     </div>
-    <div class="doc-footer">Generated by ZynMobile</div>
+    <div class="doc-footer">Generated by ZynMobile · ${generatedOn}</div>
   `;
 
   return pageShell(BASE_STYLES, body);
@@ -457,6 +546,8 @@ function buildPaySlipHTML(payment: SalaryPaymentWithEmployee, business: Business
       ? `<div class="discount"><span>Deduction</span><span>-${formatMoney(payment.deductions, symbol)}</span></div>`
       : '';
 
+  const generatedOn = format(new Date(), 'dd MMM yyyy, h:mm a');
+
   const body = `
     ${businessHeaderHtml(business, 'SALARY SLIP', payment.periodLabel)}
     <div class="meta">
@@ -472,7 +563,7 @@ function buildPaySlipHTML(payment: SalaryPaymentWithEmployee, business: Business
       </div>
     </div>
     <p style="margin-top: 20px; font-size: 13.5px;">Payment method: ${payment.paymentMethod}</p>
-    <div class="doc-footer">Generated by ZynMobile</div>
+    <div class="doc-footer">Generated by ZynMobile · ${generatedOn}</div>
   `;
 
   return pageShell(BASE_STYLES, body);
@@ -530,7 +621,7 @@ function buildStatementHTML(statement: Statement, business: BusinessInfo, label:
       </div>
       </div>
     </div>
-    <div class="doc-footer">Generated by ZynMobile</div>
+    <div class="doc-footer">Generated by ZynMobile · ${format(new Date(), 'dd MMM yyyy, h:mm a')}</div>
   `;
 
   return pageShell(BASE_STYLES, body);
@@ -549,7 +640,7 @@ function reportPeriodLine(from: number, to: number): string {
 export async function generateSalePDF(sale: SaleWithItems): Promise<string> {
   await afterInteractions();
   const business = await getBusinessInfo();
-  const html = buildSaleInvoiceHTML(sale, business);
+  const html = await buildSaleInvoiceHTML(sale, business);
   const { uri } = await Print.printToFileAsync({ html, base64: false });
   return uri;
 }
@@ -620,7 +711,7 @@ export async function generateSalesSummaryPDF(report: SalesSummaryReport): Promi
         )
         .join('')}</tbody>
     </table>
-    <div class="doc-footer">Generated by ZynMobile</div>
+    <div class="doc-footer">Generated by ZynMobile · ${format(new Date(), 'dd MMM yyyy, h:mm a')}</div>
   `;
 
   const { uri } = await Print.printToFileAsync({ html: pageShell(BASE_STYLES, body), base64: false });
@@ -642,7 +733,7 @@ export async function generateProfitLossPDF(report: ProfitLossReport): Promise<s
       <div class="grand"><span>Net Profit</span><span>${formatMoney(report.netProfit, symbol)}</span></div>
       </div>
     </div>
-    <div class="doc-footer">Generated by ZynMobile</div>
+    <div class="doc-footer">Generated by ZynMobile · ${format(new Date(), 'dd MMM yyyy, h:mm a')}</div>
   `;
 
   const { uri } = await Print.printToFileAsync({ html: pageShell(BASE_STYLES, body), base64: false });
@@ -672,7 +763,7 @@ export async function generateInventoryReportPDF(report: InventoryReport): Promi
         )
         .join('')}</tbody>
     </table>
-    <div class="doc-footer">Generated by ZynMobile</div>
+    <div class="doc-footer">Generated by ZynMobile · ${format(new Date(), 'dd MMM yyyy, h:mm a')}</div>
   `;
 
   const { uri } = await Print.printToFileAsync({ html: pageShell(BASE_STYLES, body), base64: false });
@@ -697,7 +788,7 @@ export async function generateExpenseReportPDF(report: ExpenseReport): Promise<s
         .map((c) => `<tr><td>${c.name}</td><td class="num">${formatMoney(c.total, symbol)}</td></tr>`)
         .join('')}</tbody>
     </table>
-    <div class="doc-footer">Generated by ZynMobile</div>
+    <div class="doc-footer">Generated by ZynMobile · ${format(new Date(), 'dd MMM yyyy, h:mm a')}</div>
   `;
 
   const { uri } = await Print.printToFileAsync({ html: pageShell(BASE_STYLES, body), base64: false });
@@ -725,7 +816,7 @@ export async function generatePayrollReportPDF(report: PayrollReport): Promise<s
         )
         .join('')}</tbody>
     </table>
-    <div class="doc-footer">Generated by ZynMobile</div>
+    <div class="doc-footer">Generated by ZynMobile · ${format(new Date(), 'dd MMM yyyy, h:mm a')}</div>
   `;
 
   const { uri } = await Print.printToFileAsync({ html: pageShell(BASE_STYLES, body), base64: false });

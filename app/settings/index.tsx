@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { useState, useCallback } from 'react';
-import { View, ScrollView, Pressable, Switch, Image, Alert } from 'react-native';
+import { useState, useCallback, useEffect } from 'react';
+import { View, ScrollView, Pressable, Switch, Image, Alert, TextInput, Keyboard, Linking } from 'react-native';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -20,6 +20,11 @@ import {
   Monitor,
   X,
   Camera,
+  KeyRound,
+  ShieldCheck,
+  Clock,
+  MessageCircle,
+  QrCode,
 } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -37,6 +42,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { AlertModal } from '@/components/shared/alert-modal';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { useTrialStatus, useActivateLicense } from '@/hooks/useTrial';
 
 const LOGO_DIR = `${FileSystem.documentDirectory ?? ''}business/`;
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -68,10 +74,38 @@ async function saveLogoFile(sourceUri: string, mimeType?: string | null): Promis
   // This busts React Native's image cache so the UI shows the new logo immediately.
   const ts = Date.now();
   const destPath = `${LOGO_DIR}logo_${ts}.${safeExt}`;
-  // Delete all previously saved logo files before writing the new one.
+  // Delete only previously saved logo files before writing the new one.
   const existing = await FileSystem.readDirectoryAsync(LOGO_DIR).catch(() => [] as string[]);
   for (const f of existing) {
-    await FileSystem.deleteAsync(`${LOGO_DIR}${f}`, { idempotent: true });
+    if (f.startsWith('logo_')) {
+      await FileSystem.deleteAsync(`${LOGO_DIR}${f}`, { idempotent: true });
+    }
+  }
+  await FileSystem.copyAsync({ from: sourceUri, to: destPath });
+  return destPath;
+}
+
+async function saveQrFile(sourceUri: string, mimeType?: string | null): Promise<string> {
+  await ensureLogoDir();
+  let safeExt = 'jpg';
+  if (mimeType) {
+    const mimeExt = mimeType.split('/')[1]?.toLowerCase();
+    if (mimeExt && ['jpg', 'jpeg', 'png', 'webp'].includes(mimeExt)) {
+      safeExt = mimeExt === 'jpeg' ? 'jpg' : mimeExt;
+    }
+  } else {
+    const uriExt = sourceUri.split('.').pop()?.split('?')[0]?.toLowerCase() ?? '';
+    if (['jpg', 'jpeg', 'png', 'webp'].includes(uriExt)) {
+      safeExt = uriExt === 'jpeg' ? 'jpg' : uriExt;
+    }
+  }
+  const ts = Date.now();
+  const destPath = `${LOGO_DIR}qr_${ts}.${safeExt}`;
+  const existing = await FileSystem.readDirectoryAsync(LOGO_DIR).catch(() => [] as string[]);
+  for (const f of existing) {
+    if (f.startsWith('qr_')) {
+      await FileSystem.deleteAsync(`${LOGO_DIR}${f}`, { idempotent: true });
+    }
   }
   await FileSystem.copyAsync({ from: sourceUri, to: destPath });
   return destPath;
@@ -110,27 +144,115 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
   const [currencySymbol, setCurrencySymbol] = useState(initial[SETTINGS_KEYS.currencySymbol] ?? '₹');
   const [taxEnabled, setTaxEnabled] = useState(initial[SETTINGS_KEYS.taxEnabled] === 'true');
   const [taxRate, setTaxRate] = useState(initial[SETTINGS_KEYS.taxRate] ?? '');
+  const [taxLabel, setTaxLabel] = useState(initial[SETTINGS_KEYS.taxLabel] ?? 'GST');
+  const [taxNumber, setTaxNumber] = useState(initial[SETTINGS_KEYS.taxNumber] ?? '');
   const [receiptFooter, setReceiptFooter] = useState(initial[SETTINGS_KEYS.receiptFooter] ?? '');
   const [logoUri, setLogoUri] = useState<string | null>(initial[SETTINGS_KEYS.logoPath] ?? null);
-  const [saving, setSaving] = useState(false);
 
-  async function save() {
-    setSaving(true);
+  const [qrMode, setQrMode] = useState<'off' | 'static' | 'upi'>(
+    (initial[SETTINGS_KEYS.qrCodeMode] as any) || 'off'
+  );
+  const rawQrImagePath = initial[SETTINGS_KEYS.qrCodeImagePath] ?? null;
+  // Sanitize: if DB still has a logo_ path in qr_code_image_path (stale from before prefix separation), treat as null
+  const sanitizedQrImagePath = (() => {
+    if (!rawQrImagePath) return null;
+    const filename = rawQrImagePath.split('/').pop() ?? '';
+    return filename.startsWith('logo_') ? null : rawQrImagePath;
+  })();
+  const [qrImagePath, setQrImagePath] = useState<string | null>(sanitizedQrImagePath);
+  const [qrUpiId, setQrUpiId] = useState(initial[SETTINGS_KEYS.qrCodeUpiId] ?? '');
+  const [qrPayeeName, setQrPayeeName] = useState(initial[SETTINGS_KEYS.qrCodePayeeName] ?? '');
+
+  const [savingBusiness, setSavingBusiness] = useState(false);
+  const [savingCurrency, setSavingCurrency] = useState(false);
+  const [savingTax, setSavingTax] = useState(false);
+  const [savingReceipt, setSavingReceipt] = useState(false);
+  const [savingQr, setSavingQr] = useState(false);
+
+  const isQrDirty =
+    qrUpiId !== (initial[SETTINGS_KEYS.qrCodeUpiId] ?? '') ||
+    qrPayeeName !== (initial[SETTINGS_KEYS.qrCodePayeeName] ?? '');
+
+  // On mount: if qr_code_image_path had a stale logo_ path, clear it from DB
+  useEffect(() => {
+    if (rawQrImagePath && rawQrImagePath !== sanitizedQrImagePath) {
+      updateSettings.mutate({ [SETTINGS_KEYS.qrCodeImagePath]: null });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const isBusinessDirty =
+    businessName !== (initial[SETTINGS_KEYS.businessName] ?? '') ||
+    phone !== (initial[SETTINGS_KEYS.phone] ?? '') ||
+    address !== (initial[SETTINGS_KEYS.address] ?? '');
+
+  const isCurrencyDirty =
+    currencyCode !== (initial[SETTINGS_KEYS.businessCurrency] ?? 'INR') ||
+    currencySymbol !== (initial[SETTINGS_KEYS.currencySymbol] ?? '₹');
+
+  const isTaxDirty =
+    taxEnabled !== (initial[SETTINGS_KEYS.taxEnabled] === 'true') ||
+    taxRate !== (initial[SETTINGS_KEYS.taxRate] ?? '') ||
+    taxLabel !== (initial[SETTINGS_KEYS.taxLabel] ?? 'GST') ||
+    taxNumber !== (initial[SETTINGS_KEYS.taxNumber] ?? '');
+
+  const isReceiptDirty = receiptFooter !== (initial[SETTINGS_KEYS.receiptFooter] ?? '');
+
+  async function saveBusiness() {
+    Keyboard.dismiss();
+    setSavingBusiness(true);
     try {
       await updateSettings.mutateAsync({
         [SETTINGS_KEYS.businessName]: businessName,
         [SETTINGS_KEYS.phone]: phone,
         [SETTINGS_KEYS.address]: address,
-        [SETTINGS_KEYS.businessCurrency]: currencyCode,
-        [SETTINGS_KEYS.currencySymbol]: currencySymbol,
-        [SETTINGS_KEYS.taxEnabled]: String(taxEnabled),
-        [SETTINGS_KEYS.taxRate]: taxRate || '0',
-        [SETTINGS_KEYS.receiptFooter]: receiptFooter,
-        [SETTINGS_KEYS.logoPath]: logoUri,
       });
       showToast(t('settings.profileUpdated'), 'success');
     } finally {
-      setSaving(false);
+      setSavingBusiness(false);
+    }
+  }
+
+  async function saveCurrency() {
+    Keyboard.dismiss();
+    setSavingCurrency(true);
+    try {
+      await updateSettings.mutateAsync({
+        [SETTINGS_KEYS.businessCurrency]: currencyCode,
+        [SETTINGS_KEYS.currencySymbol]: currencySymbol,
+      });
+      showToast(t('settings.profileUpdated'), 'success');
+    } finally {
+      setSavingCurrency(false);
+    }
+  }
+
+  async function saveTax() {
+    Keyboard.dismiss();
+    setSavingTax(true);
+    try {
+      await updateSettings.mutateAsync({
+        [SETTINGS_KEYS.taxEnabled]: String(taxEnabled),
+        [SETTINGS_KEYS.taxRate]: taxRate || '0',
+        [SETTINGS_KEYS.taxLabel]: taxLabel,
+        [SETTINGS_KEYS.taxNumber]: taxNumber,
+      });
+      showToast(t('settings.profileUpdated'), 'success');
+    } finally {
+      setSavingTax(false);
+    }
+  }
+
+  async function saveReceipt() {
+    Keyboard.dismiss();
+    setSavingReceipt(true);
+    try {
+      await updateSettings.mutateAsync({
+        [SETTINGS_KEYS.receiptFooter]: receiptFooter,
+      });
+      showToast(t('settings.profileUpdated'), 'success');
+    } finally {
+      setSavingReceipt(false);
     }
   }
 
@@ -143,10 +265,46 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
   );
 
   const handleLogoRemove = useCallback(async () => {
-    if (logoUri) await deleteLogoFile(logoUri).catch(() => {});
+    if (logoUri) await deleteLogoFile(logoUri).catch(() => { });
     setLogoUri(null);
     await updateSettings.mutateAsync({ [SETTINGS_KEYS.logoPath]: null });
   }, [logoUri, updateSettings]);
+
+  const handleQrModeChange = useCallback(
+    async (mode: 'off' | 'static' | 'upi') => {
+      setQrMode(mode);
+      await updateSettings.mutateAsync({ [SETTINGS_KEYS.qrCodeMode]: mode });
+    },
+    [updateSettings],
+  );
+
+  const handleQrImageChange = useCallback(
+    async (uri: string) => {
+      setQrImagePath(uri);
+      await updateSettings.mutateAsync({ [SETTINGS_KEYS.qrCodeImagePath]: uri });
+    },
+    [updateSettings],
+  );
+
+  const handleQrImageRemove = useCallback(async () => {
+    if (qrImagePath) await deleteLogoFile(qrImagePath).catch(() => {});
+    setQrImagePath(null);
+    await updateSettings.mutateAsync({ [SETTINGS_KEYS.qrCodeImagePath]: null });
+  }, [qrImagePath, updateSettings]);
+
+  async function saveUpiDetails() {
+    Keyboard.dismiss();
+    setSavingQr(true);
+    try {
+      await updateSettings.mutateAsync({
+        [SETTINGS_KEYS.qrCodeUpiId]: qrUpiId.trim(),
+        [SETTINGS_KEYS.qrCodePayeeName]: qrPayeeName.trim(),
+      });
+      showToast(t('settings.profileUpdated'), 'success');
+    } finally {
+      setSavingQr(false);
+    }
+  }
 
   return (
     <ScrollView className="flex-1 px-4 py-4" keyboardShouldPersistTaps="handled" contentContainerClassName="pb-12">
@@ -194,6 +352,12 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
             className="rounded-xl border border-border px-3.5 py-2.5 text-sm"
           />
         </View>
+
+        {isBusinessDirty && (
+          <Button onPress={saveBusiness} loading={savingBusiness} className="mt-4 rounded-2xl h-11 bg-primary active:opacity-90 shadow-sm">
+            <Text className="font-semibold text-primary-foreground">{t('common.save')}</Text>
+          </Button>
+        )}
       </Card>
 
       {/* App Language Section */}
@@ -224,10 +388,10 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
                       setCurrencyCode(c.code);
                       setCurrencySymbol(c.symbol);
                     }}
-                    className={cn( 'min-h-9 rounded-xl px-3.5 flex-row items-center justify-center active:scale-95', selected ? 'bg-primary' : 'border border-border bg-card' )}
+                    className={cn('min-h-9 rounded-xl px-3.5 flex-row items-center justify-center active:scale-95', selected ? 'bg-primary' : 'border border-border bg-card')}
                   >
                     <Text
-                      className={cn( 'text-xs font-bold', selected ? 'text-primary-foreground' : 'text-muted-foreground' )}
+                      className={cn('text-xs font-bold', selected ? 'text-primary-foreground' : 'text-muted-foreground')}
                     >
                       {c.symbol} {c.code}
                     </Text>
@@ -237,6 +401,12 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
             </View>
           </ScrollView>
         </View>
+
+        {isCurrencyDirty && (
+          <Button onPress={saveCurrency} loading={savingCurrency} className="mt-4 rounded-2xl h-11 bg-primary active:opacity-90 shadow-sm">
+            <Text className="font-semibold text-primary-foreground">{t('common.save')}</Text>
+          </Button>
+        )}
       </Card>
 
       {/* Sales Tax Configuration Card */}
@@ -246,13 +416,63 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
           <Text className="text-sm font-bold text-foreground">{t('settings.taxConfig')}</Text>
         </View>
 
+        {/* GSTIN / Tax ID Number Field */}
+        <View className="mb-3.5">
+          <Text className="text-xs font-semibold text-foreground mb-1.5">
+            {t('settings.taxNumberLabel')}
+          </Text>
+          <Input
+            value={taxNumber}
+            onChangeText={setTaxNumber}
+            placeholder={t('settings.taxNumberPlaceholder')}
+            autoCapitalize="characters"
+            className="rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm font-mono"
+          />
+        </View>
+
+        {/* Tax Label Type Selector */}
+        <View className="mb-3.5">
+          <Text className="text-xs font-semibold text-foreground mb-1.5">
+            {t('settings.taxLabelType')}
+          </Text>
+          <View className="flex-row gap-2">
+            {['GST', 'VAT', 'Tax'].map((label) => (
+              <Pressable
+                key={label}
+                onPress={() => setTaxLabel(label)}
+                className={cn(
+                  'flex-1 items-center justify-center rounded-xl border py-2.5 active:scale-95',
+                  taxLabel === label
+                    ? 'border-primary bg-primary/10'
+                    : 'border-border bg-card'
+                )}
+              >
+                <Text
+                  className={cn(
+                    'text-xs font-bold',
+                    taxLabel === label ? 'text-primary' : 'text-muted-foreground'
+                  )}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
         <View
-          className={cn( 'rounded-2xl p-3.5 border', taxEnabled ? 'border-primary/30 bg-primary/5' : 'border-border bg-muted/40' )}
+          className={cn(
+            'rounded-2xl p-3.5 border',
+            taxEnabled ? 'border-primary/30 bg-primary/5' : 'border-border bg-muted/40'
+          )}
         >
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center gap-3 flex-1 pr-2">
               <View
-                className={cn( 'h-10 w-10 rounded-xl items-center justify-center', taxEnabled ? 'bg-primary/15' : 'bg-muted' )}
+                className={cn(
+                  'h-10 w-10 rounded-xl items-center justify-center',
+                  taxEnabled ? 'bg-primary/15' : 'bg-muted'
+                )}
               >
                 <Icon as={Percent} size={18} className={taxEnabled ? 'text-primary' : 'text-muted-foreground'} />
               </View>
@@ -281,6 +501,12 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
             </View>
           )}
         </View>
+
+        {isTaxDirty && (
+          <Button onPress={saveTax} loading={savingTax} className="mt-4 rounded-2xl h-11 bg-primary active:opacity-90 shadow-sm">
+            <Text className="font-semibold text-primary-foreground">{t('common.save')}</Text>
+          </Button>
+        )}
       </Card>
 
       {/* Receipt Customization Card */}
@@ -302,9 +528,91 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
           />
         </View>
 
-        <Button onPress={save} loading={saving} className="mt-4 rounded-2xl h-11 bg-primary active:opacity-90 shadow-sm">
-          <Text className="font-semibold text-primary-foreground">{t('common.save')}</Text>
-        </Button>
+        {isReceiptDirty && (
+          <Button onPress={saveReceipt} loading={savingReceipt} className="mt-4 rounded-2xl h-11 bg-primary active:opacity-90 shadow-sm">
+            <Text className="font-semibold text-primary-foreground">{t('common.save')}</Text>
+          </Button>
+        )}
+      </Card>
+
+      {/* Payment QR Code Configuration Card */}
+      <Card className="p-4 rounded-card bg-card border border-border mb-4 shadow-sm">
+        <View className="flex-row items-center gap-2 mb-1">
+          <Icon as={QrCode} size={18} className="text-primary" />
+          <Text className="text-sm font-bold text-foreground">{t('settings.qrCodeTitle')}</Text>
+        </View>
+        <Text className="text-xs text-muted-foreground mb-3">{t('settings.qrCodeSub')}</Text>
+
+        {/* Mode Selector Tabs */}
+        <View className="flex-row gap-2 mb-4">
+          {[
+            { key: 'off', label: t('settings.qrModeDisabled') },
+            { key: 'static', label: t('settings.qrModeStatic') },
+            { key: 'upi', label: t('settings.qrModeUpi') },
+          ].map((m) => (
+            <Pressable
+              key={m.key}
+              onPress={() => handleQrModeChange(m.key as any)}
+              className={cn(
+                'flex-1 items-center justify-center rounded-xl border py-2.5 active:scale-95',
+                qrMode === m.key
+                  ? 'border-primary bg-primary/10'
+                  : 'border-border bg-card'
+              )}
+            >
+              <Text
+                className={cn(
+                  'text-xs font-bold',
+                  qrMode === m.key ? 'text-primary' : 'text-muted-foreground'
+                )}
+              >
+                {m.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Content based on Mode */}
+        {qrMode === 'static' && (
+          <LogoPicker
+            logoUri={qrImagePath}
+            onLogoChange={handleQrImageChange}
+            onLogoRemove={handleQrImageRemove}
+            title={t('settings.qrUploadImage')}
+            hideBorder
+            onSaveFile={saveQrFile}
+          />
+        )}
+
+        {qrMode === 'upi' && (
+          <View>
+            <View className="mb-3">
+              <Text className="text-xs font-semibold text-foreground mb-1.5">{t('settings.qrUpiIdLabel')}</Text>
+              <Input
+                value={qrUpiId}
+                onChangeText={setQrUpiId}
+                placeholder={t('settings.qrUpiIdPlaceholder')}
+                autoCapitalize="none"
+                autoCorrect={false}
+                className="rounded-xl border border-border px-3.5 py-2.5 text-sm font-mono"
+              />
+            </View>
+            <View className="mb-3">
+              <Text className="text-xs font-semibold text-foreground mb-1.5">{t('settings.qrPayeeNameLabel')}</Text>
+              <Input
+                value={qrPayeeName}
+                onChangeText={setQrPayeeName}
+                placeholder={t('settings.qrPayeeNamePlaceholder')}
+                className="rounded-xl border border-border px-3.5 py-2.5 text-sm"
+              />
+            </View>
+            {isQrDirty && (
+              <Button onPress={saveUpiDetails} loading={savingQr} className="mt-2 rounded-2xl h-11 bg-primary active:opacity-90 shadow-sm">
+                <Text className="font-semibold text-primary-foreground">{t('common.save')}</Text>
+              </Button>
+            )}
+          </View>
+        )}
       </Card>
 
       {/* Navigation Sub-Modules */}
@@ -376,6 +684,9 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
         {t('settings.appearance')}
       </Text>
       <ThemePicker />
+
+      {/* Trial Status */}
+      <TrialStatusCard />
     </ScrollView>
   );
 }
@@ -387,9 +698,12 @@ interface LogoPickerProps {
   logoUri: string | null;
   onLogoChange: (uri: string) => Promise<void>;
   onLogoRemove: () => Promise<void>;
+  title?: string;
+  hideBorder?: boolean;
+  onSaveFile?: (uri: string, mime?: string | null) => Promise<string>;
 }
 
-function LogoPicker({ logoUri, onLogoChange, onLogoRemove }: LogoPickerProps) {
+function LogoPicker({ logoUri, onLogoChange, onLogoRemove, title, hideBorder, onSaveFile }: LogoPickerProps) {
   const { t } = useTranslation();
   const [imageError, setImageError] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -420,7 +734,8 @@ function LogoPicker({ logoUri, onLogoChange, onLogoRemove }: LogoPickerProps) {
           return;
         }
 
-        const savedPath = await saveLogoFile(asset.uri, asset.mimeType);
+        const saveFn = onSaveFile ?? saveLogoFile;
+        const savedPath = await saveFn(asset.uri, asset.mimeType);
         setImageError(false);
         await onLogoChange(savedPath);
       });
@@ -436,10 +751,10 @@ function LogoPicker({ logoUri, onLogoChange, onLogoRemove }: LogoPickerProps) {
   }
 
   return (
-    <View className="mb-4 pb-4 border-b border-border">
+    <View className={cn(hideBorder ? 'mb-1' : 'mb-4 pb-4 border-b border-border')}>
       <AlertModal
         visible={showRemoveModal}
-        title={t('settings.businessLogo')}
+        title={title ?? t('settings.businessLogo')}
         message={t('settings.logoRemoveConfirm')}
         type="danger"
         confirmText={t('settings.removeLogo')}
@@ -448,7 +763,7 @@ function LogoPicker({ logoUri, onLogoChange, onLogoRemove }: LogoPickerProps) {
         onCancel={() => setShowRemoveModal(false)}
       />
       <Text className="text-xs font-semibold text-foreground mb-0">
-        {t('settings.businessLogo')}
+        {title ?? t('settings.businessLogo')}
       </Text>
 
       <View style={{ alignSelf: 'center', marginVertical: 16, width: 112, height: 112 }}>
@@ -470,8 +785,8 @@ function LogoPicker({ logoUri, onLogoChange, onLogoRemove }: LogoPickerProps) {
         </Pressable>
 
         {showImage && (
-          <Pressable 
-            onPress={confirmRemove} 
+          <Pressable
+            onPress={confirmRemove}
             style={{ position: 'absolute', top: -12, right: -12, zIndex: 50 }}
             className="h-8 w-8 bg-destructive rounded-full items-center justify-center border-[3px] border-card active:scale-90 shadow-sm"
           >
@@ -515,13 +830,13 @@ function LanguagePicker() {
               accessibilityRole="button"
               accessibilityState={{ selected: isSelected }}
               accessibilityLabel={`Select ${item.label}`}
-              className={cn( 'flex-row items-center justify-between rounded-2xl p-3.5 border active:scale-[0.99]', isSelected ? 'border-primary bg-primary/10' : 'border-border bg-card', )}
+              className={cn('flex-row items-center justify-between rounded-2xl p-3.5 border active:scale-[0.99]', isSelected ? 'border-primary bg-primary/10' : 'border-border bg-card',)}
             >
               <View className="flex-row items-center gap-3">
                 <Text className="text-xl">{item.flag}</Text>
                 <View>
                   <Text
-                    className={cn( 'text-sm font-bold', isSelected ? 'text-primary' : 'text-foreground', )}
+                    className={cn('text-sm font-bold', isSelected ? 'text-primary' : 'text-foreground',)}
                   >
                     {item.nativeLabel}
                   </Text>
@@ -572,7 +887,7 @@ function ThemePicker() {
             <Pressable
               key={m.key}
               onPress={() => setMode(m.key)}
-              className={cn( 'flex-1 p-3 rounded-2xl border items-center justify-center gap-1.5 active:scale-95', active ? 'border-primary bg-primary/10' : 'border-border bg-card' )}
+              className={cn('flex-1 p-3 rounded-2xl border items-center justify-center gap-1.5 active:scale-95', active ? 'border-primary bg-primary/10' : 'border-border bg-card')}
             >
               <Icon as={IconComp} size={18} className={active ? 'text-primary' : 'text-muted-foreground'} />
               <Text className={cn('text-xs font-bold', active ? 'text-primary' : 'text-muted-foreground')}>
@@ -585,3 +900,129 @@ function ThemePicker() {
     </Card>
   );
 }
+
+// ---------------------------------------------------------------------------
+// TrialStatusCard
+// ---------------------------------------------------------------------------
+function TrialStatusCard() {
+  const { data: trial, refetch } = useTrialStatus();
+  const activateLicense = useActivateLicense();
+  const showToast = useUiStore((s) => s.showToast);
+  const { t } = useTranslation();
+  const [showInput, setShowInput] = useState(false);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+
+  if (!trial) return null;
+
+  async function handleActivate() {
+    setError('');
+    if (!code.trim()) { setError(t('trial.pleaseEnterCode')); return; }
+    const success = await activateLicense.mutateAsync(code);
+    if (success) {
+      await refetch();
+      setShowInput(false);
+      setCode('');
+      showToast(t('trial.activatedSuccess'), 'success');
+    } else {
+      setError(t('trial.invalidCode'));
+    }
+  }
+
+  if (trial.isActivated) {
+    return (
+      <Card className="mt-5 p-4 rounded-card bg-primary/5 border border-primary/20 shadow-sm">
+        <View className="flex-row items-center gap-3">
+          <View className="h-10 w-10 rounded-xl bg-primary/15 items-center justify-center">
+            <Icon as={ShieldCheck} size={20} className="text-primary" />
+          </View>
+          <View className="flex-1">
+            <Text className="text-sm font-bold text-primary">{t('trial.fullVersionActivated')}</Text>
+            <Text className="text-xs text-muted-foreground">{t('trial.deviceId')}: <Text className="font-mono font-bold">{trial.deviceId}</Text></Text>
+          </View>
+        </View>
+      </Card>
+    );
+  }
+
+  const urgent = trial.daysRemaining <= 3;
+  const daysText = trial.daysRemaining === 1
+    ? t('trial.trialDaysLeft', { days: 1 })
+    : t('trial.trialDaysLeftPlural', { days: trial.daysRemaining });
+
+  return (
+    <Card className={cn('mt-5 p-4 rounded-card border shadow-sm', urgent ? 'bg-destructive/5 border-destructive/30' : 'bg-card border-border')}>
+      <View className="flex-row items-center gap-3 mb-3">
+        <View className={cn('h-10 w-10 rounded-xl items-center justify-center', urgent ? 'bg-destructive/15' : 'bg-muted')}>
+          <Icon as={Clock} size={20} className={urgent ? 'text-destructive' : 'text-muted-foreground'} />
+        </View>
+        <View className="flex-1">
+          <Text className={cn('text-sm font-bold', urgent ? 'text-destructive' : 'text-foreground')}>
+            {trial.isExpired ? t('trial.trialExpired') : daysText}
+          </Text>
+          <Text className="text-xs text-muted-foreground">
+            {t('trial.deviceId')}: <Text className="font-mono font-bold text-foreground">{trial.deviceId}</Text>
+          </Text>
+        </View>
+      </View>
+
+      {!showInput ? (
+        <View className="gap-2">
+          <View className="flex-row gap-2">
+            <Pressable
+              onPress={() => {
+                const msg = encodeURIComponent(`Hi, I want to request an activation key for Zyn Mobile ERP.\nMy Device ID is: ${trial.deviceId}`);
+                Linking.openURL(`https://wa.me/918590001067?text=${msg}`).catch(() =>
+                  Linking.openURL(`tel:+918590001067`)
+                );
+              }}
+              className="flex-1 flex-row items-center justify-center gap-1.5 border border-green-600/40 bg-green-600/10 rounded-xl py-2.5 active:scale-[0.98]"
+            >
+              <Icon as={MessageCircle} size={15} className="text-green-600" />
+              <Text className="text-xs font-bold text-green-700 dark:text-green-400">{t('trial.requestKey')}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setShowInput(true)}
+              className="flex-1 flex-row items-center justify-center gap-1.5 border border-primary/40 bg-primary/5 rounded-xl py-2.5 active:scale-[0.98]"
+            >
+              <Icon as={KeyRound} size={15} className="text-primary" />
+              <Text className="text-xs font-bold text-primary">{t('trial.enterCode')}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <View className="gap-2">
+          <View className="border border-border rounded-xl overflow-hidden bg-background">
+            <TextInput
+              value={code}
+              onChangeText={(t) => { setCode(t.toUpperCase()); setError(''); }}
+              placeholder={`ZYN-${trial.deviceId}-XXXXXX`}
+              placeholderTextColor="#888"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              className="px-3 py-2.5 text-sm font-mono tracking-wider text-foreground"
+            />
+          </View>
+          {!!error && <Text className="text-xs text-destructive font-semibold px-1">{error}</Text>}
+          <View className="flex-row gap-2">
+            <Button
+              variant="outline"
+              onPress={() => { setShowInput(false); setCode(''); setError(''); }}
+              className="flex-1 rounded-xl h-9"
+            >
+              <Text className="text-xs font-bold text-foreground">{t('common.cancel')}</Text>
+            </Button>
+            <Button
+              onPress={handleActivate}
+              loading={activateLicense.isPending}
+              className="flex-1 rounded-xl h-9 bg-primary"
+            >
+              <Text className="text-xs font-bold text-primary-foreground">{t('common.save')}</Text>
+            </Button>
+          </View>
+        </View>
+      )}
+    </Card>
+  );
+}
+

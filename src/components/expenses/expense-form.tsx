@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useState } from 'react';
-import { View, Pressable, ScrollView, Image, Modal, Alert } from 'react-native';
+import { View, Pressable, ScrollView, Image, Modal, Alert, TextInput } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, Check, Image as ImageIcon, Trash2, X } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
@@ -126,8 +126,9 @@ export function ExpenseForm({
     onSubmit(values);
   }
 
-  // Calculate dynamic input width so currency symbol stays adjacent to numbers
-  const inputWidth = Math.max(110, (values.amount.length || 4) * 22);
+  // Calculate dynamic input width so currency symbol and numbers stay centered together
+  const displayVal = values.amount || '0.00';
+  const inputWidth = Math.max(80, displayVal.length * 24);
 
   return (
     <View className="flex-1">
@@ -137,17 +138,24 @@ export function ExpenseForm({
           <Text className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1 text-center">
             {t('expenses.outflowAmount')}
           </Text>
-          <View className="flex-row items-center justify-center gap-1.5">
-            <Text className="text-3xl font-extrabold text-destructive">{symbol}</Text>
-            <Input
-              placeholder="0.00"
-              value={values.amount}
-              onChangeText={(v) => set('amount', v)}
-              keyboardType="decimal-pad"
-              autoFocus
-              className="text-4xl font-extrabold text-foreground h-14 border-0 bg-transparent text-left p-0"
-              style={{ width: inputWidth }}
-            />
+          <View className="w-full items-center justify-center">
+            <View className="flex-row items-center justify-center">
+              <Text className="text-3xl font-extrabold text-destructive mr-2">{symbol}</Text>
+              <TextInput
+                placeholder="0.00"
+                value={values.amount}
+                onChangeText={(v) => set('amount', v)}
+                keyboardType="decimal-pad"
+                autoFocus
+                placeholderTextColor="#888"
+                className="text-4xl font-extrabold text-foreground h-14 text-left p-0 m-0"
+                style={{
+                  width: inputWidth,
+                  paddingVertical: 0,
+                  paddingHorizontal: 0,
+                }}
+              />
+            </View>
           </View>
         </View>
 

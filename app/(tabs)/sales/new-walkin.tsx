@@ -1,10 +1,12 @@
 import * as React from 'react';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Pressable, KeyboardAvoidingView, Platform } from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
+import { View, ScrollView, Pressable, KeyboardAvoidingView, Platform, Image } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { X, ChevronLeft, Printer, CheckCircle2, AlertCircle } from 'lucide-react-native';
 import { Screen, ScrollScreen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
@@ -16,6 +18,7 @@ import { useCreateSale, useSale } from '@/hooks/useSales';
 import { useSettings } from '@/hooks/useSettings';
 import { usePrinterConnected, usePrintSaleReceipt } from '@/hooks/usePrinting';
 import { formatMoney } from '@/lib/currency';
+import { getEffectiveQrCodeUrl } from '@/lib/qr-generator';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/lib/i18n';
 import { PageHeader } from '@/components/shared/page-header';
@@ -39,7 +42,18 @@ export default function NewWalkinSale() {
   const { data: printerConnected } = usePrinterConnected();
   const printReceipt = usePrintSaleReceipt();
 
-  const total = subtotal();
+  const [discountType, setDiscountType] = useState<'amount' | 'percent'>('amount');
+  const [discountInput, setDiscountInput] = useState('');
+
+  const cartSubtotal = subtotal();
+  const discountVal = parseFloat(discountInput) || 0;
+  const discountAmount = discountType === 'percent' ? (cartSubtotal * discountVal) / 100 : discountVal;
+  const taxableSubtotal = Math.max(0, cartSubtotal - discountAmount);
+
+  const taxRate = settings?.tax_enabled === 'true' ? parseFloat(settings?.tax_rate ?? '0') || 0 : 0;
+  const taxAmount = (taxableSubtotal * taxRate) / 100;
+  const total = taxableSubtotal + taxAmount;
+
   const received = parseFloat(amountReceived) || 0;
   const change = Math.max(0, received - total);
   const cartSummary = getPosCartSummary({ itemCount: items.length, total, currencySymbol: symbol });
@@ -52,6 +66,8 @@ export default function NewWalkinSale() {
 
   const startNewSale = useCallback(() => {
     setAmountReceived('');
+    setDiscountInput('');
+    setDiscountType('amount');
     setPaymentMethod('cash');
     setCompletedSaleId(null);
     autoPrintAttempted.current = false;
@@ -87,6 +103,9 @@ export default function NewWalkinSale() {
         unitPrice: i.unitPrice,
         costPrice: i.costPrice,
       })),
+      discountType,
+      discountValue: discountVal,
+      taxRate,
       paymentMethod,
       amountPaid: paymentMethod === 'cash' ? received : total,
     });
@@ -170,10 +189,67 @@ export default function NewWalkinSale() {
           className="px-4 pb-3 border-b border-border"
         />
 
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0} className="flex-1">
-          <View className="flex-1 px-6 pt-4">
-            <Text className="text-muted-foreground text-center">{t('common.total')}</Text>
-            <Text className="text-4xl font-bold text-center mb-8 text-foreground">{formatMoney(total, symbol)}</Text>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
+          <ScrollView className="flex-1 px-6 pt-4" keyboardShouldPersistTaps="handled" contentContainerClassName="pb-16">
+            {/* Bill Summary Breakdown Card with Discount & Tax */}
+            <Card className="p-4 rounded-card bg-card border border-border mb-6 shadow-sm">
+              {/* Discount Input Row */}
+              <View className="mb-3">
+                <View className="flex-row items-center justify-between mb-1.5">
+                  <Text className="text-xs font-semibold text-foreground">{t('pos.discount')}</Text>
+                  <View className="flex-row gap-1">
+                    <Pressable
+                      onPress={() => setDiscountType('amount')}
+                      className={cn('px-2.5 py-1 rounded-lg border text-xs font-bold', discountType === 'amount' ? 'bg-primary border-primary' : 'bg-card border-border')}
+                    >
+                      <Text className={cn('text-xs font-bold', discountType === 'amount' ? 'text-primary-foreground' : 'text-muted-foreground')}>
+                        {symbol}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setDiscountType('percent')}
+                      className={cn('px-2.5 py-1 rounded-lg border text-xs font-bold', discountType === 'percent' ? 'bg-primary border-primary' : 'bg-card border-border')}
+                    >
+                      <Text className={cn('text-xs font-bold', discountType === 'percent' ? 'text-primary-foreground' : 'text-muted-foreground')}>
+                        %
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+                <Input
+                  placeholder={discountType === 'amount' ? `${symbol} 0` : '0%'}
+                  value={discountInput}
+                  onChangeText={setDiscountInput}
+                  keyboardType="decimal-pad"
+                  className="h-10 rounded-xl border border-border px-3 text-sm font-mono"
+                />
+              </View>
+
+              <View className="flex-row items-center justify-between pb-2 border-b border-border mb-2">
+                <Text className="text-xs font-semibold text-muted-foreground">{t('common.subtotal')}</Text>
+                <Text className="text-sm font-bold text-foreground">{formatMoney(cartSubtotal, symbol)}</Text>
+              </View>
+              {discountAmount > 0 && (
+                <View className="flex-row items-center justify-between pb-2 border-b border-border mb-2">
+                  <Text className="text-xs font-semibold text-muted-foreground">
+                    {t('pos.discount')} {discountType === 'percent' ? `(${discountVal}%)` : ''}
+                  </Text>
+                  <Text className="text-sm font-bold text-destructive">-{formatMoney(discountAmount, symbol)}</Text>
+                </View>
+              )}
+              {taxAmount > 0 && (
+                <View className="flex-row items-center justify-between pb-2 border-b border-border mb-2">
+                  <Text className="text-xs font-semibold text-muted-foreground">
+                    {settings?.tax_label || 'Tax'} ({taxRate}%)
+                  </Text>
+                  <Text className="text-sm font-bold text-primary">+{formatMoney(taxAmount, symbol)}</Text>
+                </View>
+              )}
+              <View className="flex-row items-center justify-between pt-1">
+                <Text className="text-base font-black text-foreground">{t('common.total')}</Text>
+                <Text className="text-3xl font-black text-primary">{formatMoney(total, symbol)}</Text>
+              </View>
+            </Card>
 
             <Text className="text-sm font-medium mb-2 text-foreground">{t('sales.paymentMethod')}</Text>
             <View className="flex-row gap-2 mb-6">
@@ -191,24 +267,46 @@ export default function NewWalkinSale() {
             </View>
 
             {paymentMethod === 'cash' && (
-              <>
+              <View className="mb-6">
                 <Text className="text-sm font-medium mb-2 text-foreground">{t('sales.amountReceived')}</Text>
                 <Input
                   placeholder={`${symbol} 0`}
                   value={amountReceived}
                   onChangeText={setAmountReceived}
                   keyboardType="decimal-pad"
-                  className="text-xl h-14 mb-3 rounded-xl border border-border"
+                  className="text-xl h-14 mb-3 rounded-xl border border-border px-4 font-mono"
                 />
-                <View className="flex-row justify-between">
+                <View className="flex-row justify-between items-center">
                   <Text className="text-muted-foreground">{t('sales.change')}</Text>
-                  <Text className="font-semibold text-foreground">{formatMoney(change, symbol)}</Text>
+                  <Text className="font-semibold text-foreground text-base">{formatMoney(change, symbol)}</Text>
                 </View>
-              </>
+              </View>
             )}
-          </View>
 
-          <View className="px-6 pb-6">
+            {(() => {
+              const qrInfo = settings ? getEffectiveQrCodeUrl(settings, total) : null;
+              if (!qrInfo) return null;
+              return (
+                <View className="items-center justify-center p-4 rounded-2xl bg-card border border-border mb-6 shadow-sm">
+                  <Text className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">
+                    {t('settings.scanToPay')}
+                  </Text>
+                  {qrInfo.isImage ? (
+                    <Image source={{ uri: qrInfo.url }} className="w-36 h-36 rounded-xl border border-border bg-white" resizeMode="contain" />
+                  ) : (
+                    <View className="p-2 bg-white rounded-xl border border-border">
+                      <QRCode value={qrInfo.url} size={130} />
+                    </View>
+                  )}
+                  {!!qrInfo.label && (
+                    <Text className="text-xs font-mono font-bold text-foreground mt-2">{qrInfo.label}</Text>
+                  )}
+                </View>
+              );
+            })()}
+          </ScrollView>
+
+          <View className="px-6 pb-6 pt-3 border-t border-border bg-card">
             <Button
               onPress={completeSale}
               loading={createSale.isPending}

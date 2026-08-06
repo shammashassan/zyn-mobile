@@ -24,6 +24,10 @@ export const SETTINGS_KEYS = {
   appLockGraceMinutes: 'app_lock_grace_minutes',
   themeMode: 'theme_mode',
   onboardingComplete: 'onboarding_complete',
+  qrCodeMode: 'qr_code_mode',
+  qrCodeImagePath: 'qr_code_image_path',
+  qrCodeUpiId: 'qr_code_upi_id',
+  qrCodePayeeName: 'qr_code_payee_name',
 } as const;
 
 export async function getAllSettings(): Promise<SettingsMap> {
