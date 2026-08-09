@@ -189,8 +189,7 @@ export default function NewWalkinSale() {
           className="px-4 pb-3 border-b border-border"
         />
 
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
-          <ScrollView className="flex-1 px-6 pt-4" keyboardShouldPersistTaps="handled" contentContainerClassName="pb-16">
+        <ScrollView className="flex-1 px-6 pt-4" keyboardShouldPersistTaps="handled" contentContainerClassName="pb-16">
             {/* Bill Summary Breakdown Card with Discount & Tax */}
             <Card className="p-4 rounded-card bg-card border border-border mb-6 shadow-sm">
               {/* Discount Input Row */}
@@ -316,7 +315,6 @@ export default function NewWalkinSale() {
               <Text className="font-bold text-primary-foreground">{t('sales.completeSale')}</Text>
             </Button>
           </View>
-        </KeyboardAvoidingView>
       </Screen>
     );
   }
@@ -334,7 +332,13 @@ export default function NewWalkinSale() {
         className="px-4 pb-3 border-b border-border"
       />
 
-      <ScrollScreen contentContainerClassName="px-4 pb-36">
+      <ScrollView 
+        className="flex-1" 
+        contentContainerClassName="px-4 pb-32"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets={true}
+      >
         <ProductPicker currencySymbol={symbol} />
 
         {items.length > 0 && (
@@ -345,10 +349,10 @@ export default function NewWalkinSale() {
             ))}
           </View>
         )}
-      </ScrollScreen>
+      </ScrollView>
 
       {items.length > 0 && (
-        <View className="absolute bottom-0 left-0 right-0 border-t border-border bg-card px-4 pb-6 pt-3 shadow-lg">
+        <View className="border-t border-border bg-card px-4 pb-6 pt-3 shadow-lg">
           <View className="flex-row items-center justify-between mb-3">
             <View>
               <Text className="font-bold text-foreground">{t('sales.viewCart')}</Text>

@@ -238,7 +238,6 @@ export default function NewB2BSale() {
           showBack
           onBack={() => setStep('cart')}
         />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
 
           <ScrollView className="flex-1 px-4 pt-4" keyboardShouldPersistTaps="handled" contentContainerClassName="pb-24">
             {/* Customer Overview Card */}
@@ -418,7 +417,6 @@ export default function NewB2BSale() {
               <Text className="text-base font-bold text-primary-foreground text-center">{t('sales.confirmAndIssueInvoice')}</Text>
             </Button>
           </View>
-        </KeyboardAvoidingView>
       </Screen>
     );
   }

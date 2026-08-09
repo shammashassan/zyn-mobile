@@ -26,6 +26,100 @@ import { PageHeader } from '@/components/shared/page-header';
 
 type PaymentMethod = 'cash' | 'card' | 'transfer' | 'credit';
 
+function PurchaseLineItem({ item, symbol, onUpdate, onRemove, t }: { item: PurchaseLine, symbol: string, onUpdate: (id: string, patch: Partial<PurchaseLine>) => void, onRemove: (id: string) => void, t: any }) {
+  const [localQuantity, setLocalQuantity] = useState(String(item.quantity));
+  const [localUnitCost, setLocalUnitCost] = useState(String(item.unitCost));
+
+  useEffect(() => {
+    const num = parseFloat(localQuantity);
+    if (isNaN(num) || num !== item.quantity) {
+      setLocalQuantity(String(item.quantity));
+    }
+  }, [item.quantity]);
+
+  useEffect(() => {
+    const num = parseFloat(localUnitCost);
+    if (isNaN(num) || num !== item.unitCost) {
+      setLocalUnitCost(String(item.unitCost));
+    }
+  }, [item.unitCost]);
+
+  function handleQuantityChange(v: string) {
+    setLocalQuantity(v);
+    if (v === '' || v === '.') return;
+    const num = parseFloat(v);
+    if (!isNaN(num)) onUpdate(item.productId, { quantity: num });
+  }
+
+  function handleUnitCostChange(v: string) {
+    setLocalUnitCost(v);
+    if (v === '' || v === '.') return;
+    const num = parseFloat(v);
+    if (!isNaN(num)) onUpdate(item.productId, { unitCost: num });
+  }
+
+  function handleQuantityBlur() {
+    const num = parseFloat(localQuantity);
+    if (isNaN(num) || num < 0) setLocalQuantity(String(item.quantity));
+  }
+
+  function handleUnitCostBlur() {
+    const num = parseFloat(localUnitCost);
+    if (isNaN(num) || num < 0) setLocalUnitCost(String(item.unitCost));
+  }
+
+  return (
+    <Card className="mb-3 rounded-3xl p-4 border border-border bg-card">
+      <View className="flex-row items-center justify-between mb-2 pb-2 border-b border-border">
+        <Text className="font-bold text-base text-foreground flex-1" numberOfLines={1}>
+          {item.productName}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${t('common.delete')} ${item.productName}`}
+          onPress={() => onRemove(item.productId)}
+          className="p-1"
+        >
+          <Icon as={Trash2} size={18} className="text-destructive" />
+        </Pressable>
+      </View>
+
+      <View className="flex-row items-center gap-3">
+        <View className="flex-1">
+          <Text className="text-[11px] font-semibold text-muted-foreground mb-1">{t('purchases.qtyWithUnit', { unit: item.unit })}</Text>
+          <Input
+            value={localQuantity}
+            onChangeText={handleQuantityChange}
+            onEndEditing={handleQuantityBlur}
+            onBlur={handleQuantityBlur}
+            keyboardType="decimal-pad"
+            className="h-11 rounded-xl bg-muted border border-border px-3 text-sm font-medium"
+          />
+        </View>
+
+        <View className="flex-1">
+          <Text className="text-[11px] font-semibold text-muted-foreground mb-1">{t('purchases.unitCostWithSymbol', { symbol })}</Text>
+          <Input
+            value={localUnitCost}
+            onChangeText={handleUnitCostChange}
+            onEndEditing={handleUnitCostBlur}
+            onBlur={handleUnitCostBlur}
+            keyboardType="decimal-pad"
+            className="h-11 rounded-xl bg-muted border border-border px-3 text-sm font-medium"
+          />
+        </View>
+
+        <View className="w-24 items-end justify-end pb-1">
+          <Text className="text-[10px] font-bold text-muted-foreground uppercase">{t('common.subtotal')}</Text>
+          <Text className="font-extrabold text-sm text-primary">
+            {formatMoney(item.unitCost * item.quantity, symbol)}
+          </Text>
+        </View>
+      </View>
+    </Card>
+  );
+}
+
 export default function NewPurchase() {
   const { t } = useTranslation();
   const { supplierId: presetSupplierId } = useLocalSearchParams<{ supplierId?: string }>();
@@ -290,50 +384,14 @@ export default function NewPurchase() {
           />
 
           {items.map((item) => (
-            <Card key={item.productId} className="mb-3 rounded-3xl p-4 border border-border bg-card">
-              <View className="flex-row items-center justify-between mb-2 pb-2 border-b border-border">
-                <Text className="font-bold text-base text-foreground flex-1" numberOfLines={1}>
-                  {item.productName}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${t('common.delete')} ${item.productName}`}
-                  onPress={() => removeLine(item.productId)}
-                  className="p-1"
-                >
-                  <Icon as={Trash2} size={18} className="text-destructive" />
-                </Pressable>
-              </View>
-
-              <View className="flex-row items-center gap-3">
-                <View className="flex-1">
-                  <Text className="text-[11px] font-semibold text-muted-foreground mb-1">{t('purchases.qtyWithUnit', { unit: item.unit })}</Text>
-                  <Input
-                    value={String(item.quantity)}
-                    onChangeText={(v) => updateLine(item.productId, { quantity: parseFloat(v) || 0 })}
-                    keyboardType="decimal-pad"
-                    className="h-11 rounded-xl bg-muted border border-border px-3 text-sm font-medium"
-                  />
-                </View>
-
-                <View className="flex-1">
-                  <Text className="text-[11px] font-semibold text-muted-foreground mb-1">{t('purchases.unitCostWithSymbol', { symbol })}</Text>
-                  <Input
-                    value={String(item.unitCost)}
-                    onChangeText={(v) => updateLine(item.productId, { unitCost: parseFloat(v) || 0 })}
-                    keyboardType="decimal-pad"
-                    className="h-11 rounded-xl bg-muted border border-border px-3 text-sm font-medium"
-                  />
-                </View>
-
-                <View className="w-24 items-end justify-end pb-1">
-                  <Text className="text-[10px] font-bold text-muted-foreground uppercase">{t('common.subtotal')}</Text>
-                  <Text className="font-extrabold text-sm text-primary">
-                    {formatMoney(item.unitCost * item.quantity, symbol)}
-                  </Text>
-                </View>
-              </View>
-            </Card>
+            <PurchaseLineItem
+              key={item.productId}
+              item={item}
+              symbol={symbol}
+              onUpdate={updateLine}
+              onRemove={removeLine}
+              t={t}
+            />
           ))}
 
           {/* Payment Method Section */}

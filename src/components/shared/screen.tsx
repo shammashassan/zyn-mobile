@@ -18,7 +18,7 @@ export function Screen({ className, ...props }: ViewProps & { className?: string
     >
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior="padding"
         keyboardVerticalOffset={0}
       >
         <View className="flex-1" {...props} />

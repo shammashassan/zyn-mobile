@@ -91,7 +91,7 @@ export async function printDocument(
       throw new Error(`Connection to printer failed (${targetAddress}). Ensure the printer is powered on, in range, and paired via Bluetooth.`);
     }
   } catch (err: any) {
-    console.error('[ThermalPrinter] printReceipt error:', err);
+    console.log('[ThermalPrinter] printReceipt error:', err);
     // If the error already has a friendly message (e.g. from the result.success check above),
     // rethrow it as-is so callers see the original text rather than a double-wrapped generic.
     if (err?.message) throw err;
