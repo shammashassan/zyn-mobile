@@ -1,0 +1,34 @@
+{
+    "configVersion": 1,
+    "apple": {
+        "info": {
+            "en-US": {
+                "title": "Zyn Mobile ERP",
+                "subtitle": "Manage your business on the go.",
+                "description": "Zyn Mobile ERP empowers small and medium businesses with a complete mobile management suite. Track inventory in real-time, process sales with our intuitive POS system, monitor expenses, manage customers, and access powerful business insights—all from your smartphone. Perfect for retailers, wholesalers, and service businesses seeking efficiency and growth.",
+                "keywords": [
+                    "Zyn Mobile",
+                    "Zyn",
+                    "Mobile",
+                    "ERP",
+                    "Zyn Mobile ERP",
+                    "POS System",
+                    "POS",
+                    "inventory management",
+                    "inventory tracking",
+                    "inventory control",
+                    "inventory manager",
+                    "inventory optimization",
+                    "inventory analysis",
+                    "inventory reporting",
+                    "inventory app",
+                    "inventory software",
+                    "inventory system"
+                ],
+                "marketingUrl": "https://example.com/en/promo",
+                "supportUrl": "https://example.com/en/support",
+                "privacyPolicyUrl": "https://example.com/en/privacy"
+            }
+        }
+    }
+}
