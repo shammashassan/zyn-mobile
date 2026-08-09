@@ -96,14 +96,24 @@ export async function isValidLicenseKey(input: string): Promise<boolean> {
   }
 
   const expectedChecksum = await shortHash(`${TRIAL_SECRET}:${keyDeviceId}`, 6);
-  if (expectedChecksum === checksum) {
-    return true;
-  }
+  return expectedChecksum === checksum;
+}
 
-  // Backwards Compatibility: Check against the old legacy secret so existing users aren't locked out
-  const LEGACY_SECRET = 'zynmobile-erp-secret-2026-shammas';
-  const legacyChecksum = await shortHash(`${LEGACY_SECRET}:${keyDeviceId}`, 6);
-  return legacyChecksum === checksum;
+/**
+ * Validates a key that was ALREADY activated.
+ * Only checks if the Device ID matches the current device.
+ * We skip the checksum/secret check so that if the admin rotates the TRIAL_SECRET in the future,
+ * existing users who are already activated won't be locked out.
+ */
+export async function isStoredKeyValidForDevice(input: string): Promise<boolean> {
+  const upper = input.trim().toUpperCase();
+  const match = upper.match(/^ZYN-([A-Z0-9]{8})-([A-Z0-9]{6})$/);
+  if (!match) return false;
+
+  const [, keyDeviceId] = match;
+  const currentDeviceId = await getDeviceId();
+
+  return keyDeviceId === currentDeviceId;
 }
 
 // ──────────────────────────────────────────────
@@ -145,7 +155,8 @@ export async function getTrialStatus(): Promise<TrialStatus> {
   // Check activation first
   const storedKey = await SecureStore.getItemAsync(SECURE_KEYS.activationKey);
   if (storedKey) {
-    const still = await isValidLicenseKey(storedKey);
+    // Only check if the stored key belongs to this device. Skip checksum to survive secret rotation.
+    const still = await isStoredKeyValidForDevice(storedKey);
     if (still) {
       return { deviceId, isActivated: true, isExpired: false, daysRemaining: 999, trialStartedAt: null };
     }
