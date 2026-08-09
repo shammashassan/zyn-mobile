@@ -19,7 +19,25 @@
 
 const crypto = require('crypto');
 
-const TRIAL_SECRET = process.env.TRIAL_SECRET || 'zynmobile-erp-secret-2026-shammas';
+const fs = require('fs');
+const path = require('path');
+
+const envPath = path.join(__dirname, '../.env');
+if (fs.existsSync(envPath)) {
+  const envFile = fs.readFileSync(envPath, 'utf8');
+  envFile.split('\n').forEach(line => {
+    const match = line.match(/^\s*([\w.-]+)\s*=\s*(.*)?\s*$/);
+    if (match) {
+      process.env[match[1]] = match[2].trim();
+    }
+  });
+}
+
+const TRIAL_SECRET = process.env.EXPO_PUBLIC_TRIAL_SECRET;
+if (!TRIAL_SECRET) {
+  console.error('❌  Missing EXPO_PUBLIC_TRIAL_SECRET in .env file.');
+  process.exit(1);
+}
 
 function sha256(input) {
   return crypto.createHash('sha256').update(input).digest('hex');

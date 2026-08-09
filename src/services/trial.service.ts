@@ -23,7 +23,7 @@ import { cancelTrialNotifications } from '@/lib/notifications';
 // ──────────────────────────────────────────────
 
 const TRIAL_DURATION_DAYS = 10;
-const TRIAL_SECRET = 'zynmobile-erp-secret-2026-shammas';
+const TRIAL_SECRET = process.env.EXPO_PUBLIC_TRIAL_SECRET as string;
 
 const SECURE_KEYS = {
   trialStartedAt: 'trial_started_at',      // ISO timestamp string
