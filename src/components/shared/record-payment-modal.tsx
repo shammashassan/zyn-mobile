@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { useState } from 'react';
-import { Modal, View, Pressable, KeyboardAvoidingView, Platform } from 'react-native';
+import { useState, useEffect } from 'react';
+import { Modal, View, Pressable, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { X } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { Input } from '@/components/ui/input';
@@ -28,6 +28,20 @@ export function RecordPaymentModal({
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<(typeof METHODS)[number]>('cash');
   const [note, setNote] = useState('');
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', (e) => {
+      setKeyboardOffset(e.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardOffset(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   function submit() {
     const value = parseFloat(amount);
@@ -44,7 +58,10 @@ export function RecordPaymentModal({
         className="flex-1 justify-end"
       >
         <Pressable className="flex-1 bg-black/40" onPress={onClose} />
-        <View className="bg-card rounded-t-3xl px-5 pt-5 pb-8 border-t border-border">
+        <View 
+          className="bg-card rounded-t-3xl px-5 pt-5 pb-8 border-t border-border"
+          style={{ marginBottom: keyboardOffset > 0 ? keyboardOffset + 12 : 0 }}
+        >
           <View className="flex-row items-center justify-between mb-4">
             <Text className="text-lg font-semibold text-foreground">{t('suppliers.recordPayment')}</Text>
             <Pressable onPress={onClose} hitSlop={8}>

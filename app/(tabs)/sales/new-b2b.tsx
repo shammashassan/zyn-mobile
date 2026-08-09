@@ -464,9 +464,10 @@ export default function NewB2BSale() {
               </View>
               <Pressable
                 onPress={() => setCustomer(null, t('sales.walkIn'))}
-                className="rounded-xl bg-muted px-3 py-1.5 active:opacity-80"
+                className="h-8 w-8 rounded-full bg-muted items-center justify-center active:opacity-80 ml-2"
+                accessibilityLabel="Deselect customer"
               >
-                <Text className="text-xs font-semibold text-primary">{t('common.edit')}</Text>
+                <Icon as={X} size={16} className="text-muted-foreground" />
               </Pressable>
             </View>
 

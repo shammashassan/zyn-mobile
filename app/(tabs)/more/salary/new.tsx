@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { useState } from 'react';
-import { View, Pressable, ScrollView } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Pressable, ScrollView, Keyboard } from 'react-native';
 import { router } from 'expo-router';
 import { X, UserPlus, Phone, Briefcase, DollarSign, User, Wallet, AlertCircle } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';

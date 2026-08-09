@@ -1,8 +1,8 @@
 import * as React from 'react';
-import { useState } from 'react';
-import { View, Pressable, ScrollView, Image, Modal, Alert, TextInput } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Pressable, ScrollView, Image, Modal, Alert, TextInput, Keyboard, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, Check, Image as ImageIcon, Trash2, X } from 'lucide-react-native';
+import { Camera, Check, Image as ImageIcon, Trash2, X, Building2, Phone } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -71,6 +71,7 @@ export function ExpenseForm({
 
   const { data: categories } = useExpenseCategories();
   const { data: suppliers } = useSuppliers({ search: supplierSearch });
+  const selectedVendor = suppliers?.find((s) => s.id === values.supplierId);
 
   function set<K extends keyof ExpenseFormValues>(key: K, value: ExpenseFormValues[K]) {
     setValues((v) => ({ ...v, [key]: value }));
@@ -223,21 +224,58 @@ export function ExpenseForm({
             {t('expenses.vendorLinkAndReceipt')}
           </Text>
 
-          {/* Linked Vendor Combobox */}
-          <Combobox
-            label={t('expenses.linkedVendorLabel')}
-            placeholder={t('expenses.searchVendorPlaceholder')}
-            searchPlaceholder={t('expenses.typeVendorPlaceholder')}
-            value={values.supplierId}
-            items={suppliers ?? []}
-            getItemValue={(s) => s.id}
-            getItemLabel={(s) => s.name}
-            getItemSubtitle={(s) => (s.phone ? `${t('common.phone')}: ${s.phone}` : undefined)}
-            onSelect={(supplier) => set('supplierId', supplier?.id ?? null)}
-            onSearchChange={setSupplierSearch}
-            searchQuery={supplierSearch}
-            emptyText={t('expenses.noMatchingVendors')}
-          />
+          {/* Linked Vendor Selection / Vendor Card */}
+          {values.supplierId && selectedVendor ? (
+            <View className="mb-4">
+              <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5 px-1">
+                {t('expenses.linkedVendorLabel')}
+              </Text>
+              <Card className="p-3.5 rounded-2xl bg-muted/50 border border-border shadow-sm">
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-row items-center gap-2.5 flex-1">
+                    <View className="h-9 w-9 rounded-xl bg-primary/10 items-center justify-center">
+                      <Icon as={Building2} size={18} className="text-primary" />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="font-bold text-sm text-foreground" numberOfLines={1}>
+                        {selectedVendor.name}
+                      </Text>
+                      {selectedVendor.phone && (
+                        <View className="flex-row items-center gap-1 mt-0.5">
+                          <Icon as={Phone} size={12} className="text-muted-foreground" />
+                          <Text className="text-xs font-medium text-muted-foreground">
+                            {selectedVendor.phone}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                  <Pressable
+                    onPress={() => set('supplierId', null)}
+                    className="h-8 w-8 rounded-full bg-background border border-border items-center justify-center active:opacity-80 ml-2"
+                    accessibilityLabel="Remove linked vendor"
+                  >
+                    <Icon as={X} size={16} className="text-muted-foreground" />
+                  </Pressable>
+                </View>
+              </Card>
+            </View>
+          ) : (
+            <Combobox
+              label={t('expenses.linkedVendorLabel')}
+              placeholder={t('expenses.searchVendorPlaceholder')}
+              searchPlaceholder={t('expenses.typeVendorPlaceholder')}
+              value={values.supplierId}
+              items={suppliers ?? []}
+              getItemValue={(s) => s.id}
+              getItemLabel={(s) => s.name}
+              getItemSubtitle={(s) => (s.phone ? `${t('common.phone')}: ${s.phone}` : undefined)}
+              onSelect={(supplier) => set('supplierId', supplier?.id ?? null)}
+              onSearchChange={setSupplierSearch}
+              searchQuery={supplierSearch}
+              emptyText={t('expenses.noMatchingVendors')}
+            />
+          )}
 
           {/* Receipt Attachment Photo */}
           <Text className="text-xs font-medium text-muted-foreground mb-2">{t('expenses.receiptAttachment')}</Text>

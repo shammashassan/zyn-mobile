@@ -1,9 +1,9 @@
 import * as React from 'react';
-import { useState } from 'react';
-import { View, Pressable, Image, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Pressable, Image, ScrollView, KeyboardAvoidingView, Platform, Keyboard, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
-import { Camera, ScanLine, X } from 'lucide-react-native';
+import { Camera, ScanLine, X, Image as ImageIcon } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { Icon } from '@/components/ui/icon';
 import { Combobox } from '@/components/ui/combobox';
 import { useCategories, useCreateCategory } from '@/hooks/useCategories';
 import { BarcodeScannerModal } from '@/components/shared/barcode-scanner-modal';
+import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
 import { AlertModal } from '@/components/shared/alert-modal';
 import { cn } from '@/lib/utils';
 import type { Product } from '@/db/schema';
@@ -71,6 +72,8 @@ export function ProductForm({
   const [error, setError] = useState<string | null>(null);
   const [showScanner, setShowScanner] = useState(false);
   const [showRemoveImageModal, setShowRemoveImageModal] = useState(false);
+  const [showPickerModal, setShowPickerModal] = useState(false);
+  const [showCameraModal, setShowCameraModal] = useState(false);
 
   const { data: categories } = useCategories();
   const createCategory = useCreateCategory();
@@ -80,7 +83,13 @@ export function ProductForm({
     setValues((v) => ({ ...v, [key]: value }));
   }
 
-  async function pickImage() {
+  function handleOpenInAppCamera() {
+    setShowPickerModal(false);
+    setShowCameraModal(true);
+  }
+
+  async function pickImageFromGallery() {
+    setShowPickerModal(false);
     await withLockSuppression(async () => {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -97,6 +106,19 @@ export function ProductForm({
         set('imagePath', manipulated.uri);
       }
     });
+  }
+
+  async function handleCapturedCameraPhoto(uri: string) {
+    try {
+      const manipulated = await ImageManipulator.manipulateAsync(
+        uri,
+        [{ resize: { width: 600 } }],
+        { compress: 0.6, format: ImageManipulator.SaveFormat.JPEG }
+      );
+      set('imagePath', manipulated.uri);
+    } catch {
+      set('imagePath', uri);
+    }
   }
 
   async function addCategory() {
@@ -138,7 +160,7 @@ export function ProductForm({
         {/* Product Image Selector */}
         <View style={{ alignSelf: 'center', marginVertical: 16, width: 112, height: 112 }}>
           <Pressable
-            onPress={pickImage}
+            onPress={() => setShowPickerModal(true)}
             accessibilityLabel={t('products.addPhoto')}
             className="h-full w-full items-center justify-center rounded-3xl bg-muted border border-dashed border-border active:scale-95 overflow-hidden"
           >
@@ -384,6 +406,49 @@ export function ProductForm({
         visible={showScanner}
         onClose={() => setShowScanner(false)}
         onScanned={(code) => set('barcode', code)}
+      />
+
+      {/* Photo Option Modal */}
+      <Modal visible={showPickerModal} transparent animationType="fade" onRequestClose={() => setShowPickerModal(false)}>
+        <Pressable onPress={() => setShowPickerModal(false)} className="flex-1 bg-black/50 items-center justify-end p-4">
+          <View className="w-full rounded-3xl bg-card p-5 border border-border">
+            <View className="flex-row items-center justify-between mb-4">
+              <Text className="text-base font-bold text-foreground">{t('products.addPhoto')}</Text>
+              <Pressable onPress={() => setShowPickerModal(false)} className="p-1">
+                <Icon as={X} size={20} className="text-muted-foreground" />
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={handleOpenInAppCamera}
+              className="flex-row items-center gap-3 p-4 rounded-2xl bg-muted mb-3 active:scale-98"
+            >
+              <Icon as={Camera} size={20} className="text-primary" />
+              <View>
+                <Text className="font-bold text-sm text-foreground">{t('expenses.takeCameraPhoto')}</Text>
+                <Text className="text-xs text-muted-foreground">{t('expenses.takeCameraSub')}</Text>
+              </View>
+            </Pressable>
+
+            <Pressable
+              onPress={pickImageFromGallery}
+              className="flex-row items-center gap-3 p-4 rounded-2xl bg-muted active:scale-98"
+            >
+              <Icon as={ImageIcon} size={20} className="text-primary" />
+              <View>
+                <Text className="font-bold text-sm text-foreground">{t('expenses.chooseFromGallery')}</Text>
+                <Text className="text-xs text-muted-foreground">{t('expenses.chooseFromGallerySub')}</Text>
+              </View>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
+
+      {/* In-App Camera View Modal */}
+      <CameraCaptureModal
+        visible={showCameraModal}
+        onClose={() => setShowCameraModal(false)}
+        onCaptured={handleCapturedCameraPhoto}
       />
     </KeyboardAvoidingView>
   );

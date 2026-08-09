@@ -106,7 +106,7 @@ export function Combobox<T>({
       {/* Input Row Wrapper */}
       <View style={{ position: 'relative', zIndex: 1000 }}>
         <View className="flex-row items-center gap-2">
-          <View className="flex-1 flex-row items-center h-12 rounded-2xl border border-border bg-card px-3.5 shadow-sm">
+          <View className="flex-1 flex-row items-center h-12 rounded-2xl border border-border bg-card px-3.5 shadow-sm overflow-hidden">
             {/* Search Icon with explicit wrapper margin for guaranteed spacing */}
             <View style={{ marginRight: 12 }}>
               <Icon as={Search} size={18} className="text-muted-foreground" />
@@ -119,7 +119,8 @@ export function Combobox<T>({
               onChangeText={handleInputChange}
               onFocus={handleFocus}
               placeholder={placeholder}
-              className="flex-1 border-0 bg-transparent shadow-none px-0 h-10 text-base"
+              numberOfLines={1}
+              className="flex-1 border-0 bg-transparent shadow-none px-0 text-base"
             />
             <View className="flex-row items-center gap-1.5 ml-2">
               {displayValue.length > 0 && (

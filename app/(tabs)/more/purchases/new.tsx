@@ -1,8 +1,8 @@
 import * as React from 'react';
-import { useState } from 'react';
-import { View, Pressable, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Pressable, ScrollView, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { X, Trash2, CheckCircle2, Factory, ArrowRight, ShieldCheck } from 'lucide-react-native';
+import { X, Trash2, CheckCircle2, Factory, ArrowRight, ShieldCheck, Building2, Phone } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
 import { Input } from '@/components/ui/input';
@@ -189,6 +189,7 @@ export default function NewPurchase() {
   return (
     <Screen>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
+
         <PageHeader
           title={t('purchases.newPurchaseOrder')}
           showBack
@@ -197,23 +198,60 @@ export default function NewPurchase() {
         />
 
         <ScrollView className="flex-1 px-4 pt-4" keyboardShouldPersistTaps="handled">
-          {/* Supplier Combobox */}
-          <Combobox
-            label={t('purchases.supplierVendor')}
-            placeholder={t('purchases.searchVendorPlaceholder')}
-            searchPlaceholder={t('purchases.typeVendorName')}
-            value={supplierId}
-            items={suppliers ?? []}
-            getItemValue={(s) => s.id}
-            getItemLabel={(s) => s.name}
-            getItemSubtitle={(s) => (s.phone ? `${t('common.phone')}: ${s.phone}` : undefined)}
-            onSelect={(supplier) => setSupplierId(supplier?.id ?? null)}
-            onSearchChange={setSupplierSearch}
-            searchQuery={supplierSearch}
-            emptyText={t('purchases.noRegisteredSuppliers')}
-            quickAddLabel={t('purchases.addNewSupplier')}
-            onQuickAdd={() => setShowNewSupplier(true)}
-          />
+          {/* Supplier Selection / Supplier Card */}
+          {supplierId && selectedSupplier ? (
+            <View className="mb-4">
+              <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1.5 px-1">
+                {t('purchases.supplierVendor')}
+              </Text>
+              <Card className="p-4 rounded-card bg-card border border-border shadow-sm">
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-row items-center gap-2.5 flex-1">
+                    <View className="h-10 w-10 rounded-xl bg-primary/10 items-center justify-center">
+                      <Icon as={Building2} size={20} className="text-primary" />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="font-bold text-base text-foreground" numberOfLines={1}>
+                        {selectedSupplier.name}
+                      </Text>
+                      {selectedSupplier.phone && (
+                        <View className="flex-row items-center gap-1 mt-0.5">
+                          <Icon as={Phone} size={12} className="text-muted-foreground" />
+                          <Text className="text-xs font-medium text-muted-foreground">
+                            {selectedSupplier.phone}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                  <Pressable
+                    onPress={() => setSupplierId(null)}
+                    className="h-8 w-8 rounded-full bg-muted items-center justify-center active:opacity-80 ml-2"
+                    accessibilityLabel="Remove or change supplier"
+                  >
+                    <Icon as={X} size={16} className="text-muted-foreground" />
+                  </Pressable>
+                </View>
+              </Card>
+            </View>
+          ) : (
+            <Combobox
+              label={t('purchases.supplierVendor')}
+              placeholder={t('purchases.searchVendorPlaceholder')}
+              searchPlaceholder={t('purchases.typeVendorName')}
+              value={supplierId}
+              items={suppliers ?? []}
+              getItemValue={(s) => s.id}
+              getItemLabel={(s) => s.name}
+              getItemSubtitle={(s) => (s.phone ? `${t('common.phone')}: ${s.phone}` : undefined)}
+              onSelect={(supplier) => setSupplierId(supplier?.id ?? null)}
+              onSearchChange={setSupplierSearch}
+              searchQuery={supplierSearch}
+              emptyText={t('purchases.noRegisteredSuppliers')}
+              quickAddLabel={t('purchases.addNewSupplier')}
+              onQuickAdd={() => setShowNewSupplier(true)}
+            />
+          )}
 
           {showNewSupplier && (
             <Card className="p-3 rounded-2xl border border-border mb-4 bg-card">

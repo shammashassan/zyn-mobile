@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { useState } from 'react';
-import { View, Pressable, ScrollView } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Pressable, ScrollView, Keyboard } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import {
   ChevronLeft,
@@ -48,6 +48,7 @@ export default function PaySalary() {
   const [paymentMethod, setPaymentMethod] = useState<(typeof PAYMENT_METHODS)[number]>('bank');
   const [notes, setNotes] = useState('');
   const [success, setSuccess] = useState(false);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
 
   // Print sheet state
   const [showPrintSheet, setShowPrintSheet] = useState(false);
