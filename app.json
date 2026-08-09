@@ -79,7 +79,8 @@
       "expo-background-task",
       "expo-sharing",
       "expo-splash-screen",
-      "./plugins/withFragileUserData.js"
+      "./plugins/withFragileUserData.js",
+      "./plugins/withSplitApks.js"
     ],
     "experiments": {
       "typedRoutes": true
