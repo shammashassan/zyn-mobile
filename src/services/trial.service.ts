@@ -96,7 +96,14 @@ export async function isValidLicenseKey(input: string): Promise<boolean> {
   }
 
   const expectedChecksum = await shortHash(`${TRIAL_SECRET}:${keyDeviceId}`, 6);
-  return expectedChecksum === checksum;
+  if (expectedChecksum === checksum) {
+    return true;
+  }
+
+  // Backwards Compatibility: Check against the old legacy secret so existing users aren't locked out
+  const LEGACY_SECRET = 'zynmobile-erp-secret-2026-shammas';
+  const legacyChecksum = await shortHash(`${LEGACY_SECRET}:${keyDeviceId}`, 6);
+  return legacyChecksum === checksum;
 }
 
 // ──────────────────────────────────────────────
