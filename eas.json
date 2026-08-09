@@ -21,8 +21,14 @@
       }
     },
     "production": {
+      "env": {
+        "EXPO_NO_DEV_CLIENT": "1"
+      }
+    },
+    "production-apk": {
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleRelease"
       },
       "env": {
         "EXPO_NO_DEV_CLIENT": "1"
