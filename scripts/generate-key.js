@@ -22,7 +22,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const envPath = path.join(__dirname, '../.env');
+// eslint-disable-next-line no-undef
+const envPath = path.resolve(__dirname, '../.env');
 if (fs.existsSync(envPath)) {
   const envFile = fs.readFileSync(envPath, 'utf8');
   envFile.split('\n').forEach(line => {

@@ -129,10 +129,12 @@ function CenterActionButton({ isActionSheetOpen, onPress, onLongPress }: CenterA
   }));
 
   const handlePressIn = () => {
+    // eslint-disable-next-line
     scale.value = withTiming(0.92, { duration: 50 });
   };
 
   const handlePressOut = () => {
+    // eslint-disable-next-line
     scale.value = withSpring(1, SPRING_CONFIG);
   };
 

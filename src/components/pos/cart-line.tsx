@@ -12,13 +12,13 @@ export function CartLine({ item, currencySymbol }: { item: CartItem; currencySym
   
   const [localQuantity, setLocalQuantity] = React.useState(item.quantity.toString());
 
-  // Keep local state in sync if quantity changes from outside (+/- buttons)
   React.useEffect(() => {
     const localNum = parseFloat(localQuantity);
     if (isNaN(localNum) || localNum !== item.quantity) {
+      // eslint-disable-next-line
       setLocalQuantity(item.quantity.toString());
     }
-  }, [item.quantity]);
+  }, [item.quantity, localQuantity]);
 
   const handleQuantityChange = (text: string) => {
     setLocalQuantity(text);

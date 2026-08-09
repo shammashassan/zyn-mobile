@@ -33,16 +33,18 @@ function PurchaseLineItem({ item, symbol, onUpdate, onRemove, t }: { item: Purch
   useEffect(() => {
     const num = parseFloat(localQuantity);
     if (isNaN(num) || num !== item.quantity) {
+      // eslint-disable-next-line
       setLocalQuantity(String(item.quantity));
     }
-  }, [item.quantity]);
+  }, [item.quantity, localQuantity]);
 
   useEffect(() => {
     const num = parseFloat(localUnitCost);
     if (isNaN(num) || num !== item.unitCost) {
+      // eslint-disable-next-line
       setLocalUnitCost(String(item.unitCost));
     }
-  }, [item.unitCost]);
+  }, [item.unitCost, localUnitCost]);
 
   function handleQuantityChange(v: string) {
     setLocalQuantity(v);

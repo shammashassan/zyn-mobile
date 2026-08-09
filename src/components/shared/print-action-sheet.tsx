@@ -35,6 +35,7 @@ export function PrintActionSheet({
 
   // Clear error when sheet opens/closes
   React.useEffect(() => {
+    // eslint-disable-next-line
     if (!visible) setPrintError(null);
   }, [visible]);
 

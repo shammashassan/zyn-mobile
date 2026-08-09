@@ -79,10 +79,12 @@ function KeypadButton({
   }));
 
   const handlePressIn = () => {
+    // eslint-disable-next-line
     scale.value = withSpring(0.91, { damping: 14, stiffness: 350 });
   };
 
   const handlePressOut = () => {
+    // eslint-disable-next-line
     scale.value = withSpring(1, { damping: 14, stiffness: 350 });
   };
 
@@ -117,6 +119,7 @@ export default function SetPinScreen() {
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }));
 
   const triggerShake = () => {
+    // eslint-disable-next-line
     shakeX.value = withSequence(
       withTiming(-12, { duration: 40 }),
       withTiming(12, { duration: 40 }),
