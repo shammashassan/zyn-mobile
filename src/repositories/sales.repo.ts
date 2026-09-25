@@ -2,6 +2,7 @@ import { eq, desc, and, gte, lte, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { sales, saleItems, products, stockMovements, customers, payments, type NewSale } from '@/db/schema';
 import { uuid } from '@/lib/uuid';
+import { getSetting, SETTINGS_KEYS } from '@/repositories/settings.repo';
 
 export interface CartLine {
   productId: string;
@@ -31,19 +32,45 @@ async function getNextSaleNumber(): Promise<string> {
   const startOfDay = new Date(date);
   startOfDay.setHours(0, 0, 0, 0);
 
-  const yyyy = date.getFullYear();
+  const yy = String(date.getFullYear()).slice(-2);
   const mm = String(date.getMonth() + 1).padStart(2, '0');
   const dd = String(date.getDate()).padStart(2, '0');
-  const dateStr = `${yyyy}${mm}${dd}`;
+  const dateStr = `${yy}${mm}${dd}`;
+
+  const counterSetting = await getSetting(SETTINGS_KEYS.counterNumber);
+  const counterNum = counterSetting && parseInt(counterSetting, 10) > 0 ? parseInt(counterSetting, 10) : 0;
+
+  const prefix = counterNum > 0
+    ? `SALE-${dateStr}-${counterNum}`
+    : `SALE-${dateStr}-`;
 
   const row = await db
     .select({ count: sql<number>`count(*)` })
     .from(sales)
-    .where(gte(sales.createdAt, startOfDay.getTime()))
+    .where(
+      and(
+        gte(sales.createdAt, startOfDay.getTime()),
+        sql`${sales.saleNumber} LIKE ${prefix + '%'}`
+      )
+    )
     .get();
 
-  const next = (row?.count ?? 0) + 1;
-  return `SALE-${dateStr}-${String(next).padStart(4, '0')}`;
+  let nextSeq = (row?.count ?? 0) + 1;
+  let candidate = counterNum > 0
+    ? `SALE-${dateStr}-${counterNum}${String(nextSeq).padStart(3, '0')}`
+    : `SALE-${dateStr}-${String(nextSeq).padStart(4, '0')}`;
+
+  // Collision guard: ensure uniqueness
+  let exists = await db.select({ id: sales.id }).from(sales).where(eq(sales.saleNumber, candidate)).get();
+  while (exists) {
+    nextSeq++;
+    candidate = counterNum > 0
+      ? `SALE-${dateStr}-${counterNum}${String(nextSeq).padStart(3, '0')}`
+      : `SALE-${dateStr}-${String(nextSeq).padStart(4, '0')}`;
+    exists = await db.select({ id: sales.id }).from(sales).where(eq(sales.saleNumber, candidate)).get();
+  }
+
+  return candidate;
 }
 
 function computeTotals(items: CartLine[], discountType: 'amount' | 'percent', discountValue: number, taxRate: number) {

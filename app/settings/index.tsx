@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useState, useCallback, useEffect } from 'react';
-import { View, ScrollView, Pressable, Switch, Image, Alert, TextInput, Keyboard, Linking } from 'react-native';
+import { View, ScrollView, Pressable, Switch, Image, TextInput, Keyboard, Linking } from 'react-native';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -25,6 +25,10 @@ import {
   Clock,
   MessageCircle,
   QrCode,
+  RefreshCw,
+  Unlink,
+  Layers,
+  UserCheck,
 } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -37,12 +41,21 @@ import { SETTINGS_KEYS, type SettingsMap } from '@/repositories/settings.repo';
 import { CURRENCIES } from '@/stores/onboardingStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { useUiStore } from '@/stores/uiStore';
+import { useRoleStore } from '@/stores/roleStore';
+import { hasPinSet } from '@/services/auth.service';
+import { OwnerPinModal } from '@/components/shared/owner-pin-modal';
 import { withLockSuppression } from '@/stores/appLockStore';
 import { PageHeader } from '@/components/shared/page-header';
 import { AlertModal } from '@/components/shared/alert-modal';
+import { BarcodeScannerModal } from '@/components/shared/barcode-scanner-modal';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { useTrialStatus, useActivateLicense } from '@/hooks/useTrial';
+import {
+  useTrialStatus,
+  useActivateSubscription,
+  useSyncSubscription,
+  useUnlinkSubscription,
+} from '@/hooks/useTrial';
 
 const LOGO_DIR = `${FileSystem.documentDirectory ?? ''}business/`;
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -304,6 +317,53 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
     } finally {
       setSavingQr(false);
     }
+  }
+
+  const [counterNumber, setCounterNumber] = useState<number>(
+    parseInt(initial[SETTINGS_KEYS.counterNumber] ?? '0', 10) || 0
+  );
+  const [, setSavingCounter] = useState(false);
+
+  const { isCashierMode, setCashierMode } = useRoleStore();
+  const [showCashierPinModal, setShowCashierPinModal] = useState(false);
+  const [showPinRequiredModal, setShowPinRequiredModal] = useState(false);
+
+  async function handleSelectCounter(num: number) {
+    setCounterNumber(num);
+    setSavingCounter(true);
+    try {
+      await updateSettings.mutateAsync({
+        [SETTINGS_KEYS.counterNumber]: num > 0 ? String(num) : null,
+      });
+      showToast(t('settings.profileUpdated'), 'success');
+    } finally {
+      setSavingCounter(false);
+    }
+  }
+
+  async function handleToggleCashierMode(value: boolean) {
+    if (value) {
+      const hasPin = await hasPinSet();
+      if (!hasPin) {
+        setShowPinRequiredModal(true);
+        return;
+      }
+      setCashierMode(true);
+      showToast(t('settings.cashierModeActiveBadge'), 'success');
+    } else {
+      setShowCashierPinModal(true);
+    }
+  }
+
+  function getInvoicePreview(num: number): string {
+    const d = new Date();
+    const yy = String(d.getFullYear()).slice(-2);
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const dateStr = `${yy}${mm}${dd}`;
+    return num > 0
+      ? `SALE-${dateStr}-${num}001`
+      : `SALE-${dateStr}-0001`;
   }
 
   return (
@@ -615,12 +675,105 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
         )}
       </Card>
 
+      {/* Counter / Register Configuration Card */}
+      <Card className="p-4 rounded-card bg-card border border-border mb-4 shadow-sm">
+        <View className="flex-row items-center gap-2 mb-1">
+          <Icon as={Layers} size={18} className="text-primary" />
+          <Text className="text-sm font-bold text-foreground">{t('settings.counterRegister')}</Text>
+        </View>
+        <Text className="text-xs text-muted-foreground mb-3">{t('settings.counterRegisterSub')}</Text>
+
+        {/* Counter Selection Tabs */}
+        <View className="flex-row flex-wrap gap-2 mb-3">
+          {[
+            { num: 0, label: t('settings.singleCounter') },
+            { num: 1, label: t('settings.counterNum', { num: 1 }) },
+            { num: 2, label: t('settings.counterNum', { num: 2 }) },
+            { num: 3, label: t('settings.counterNum', { num: 3 }) },
+            { num: 4, label: t('settings.counterNum', { num: 4 }) },
+            { num: 5, label: t('settings.counterNum', { num: 5 }) },
+          ].map((item) => {
+            const isSelected = counterNumber === item.num;
+            return (
+              <Pressable
+                key={item.num}
+                onPress={() => handleSelectCounter(item.num)}
+                className={cn(
+                  'px-3.5 py-2 rounded-xl border active:scale-95',
+                  isSelected
+                    ? 'border-primary bg-primary/10'
+                    : 'border-border bg-card'
+                )}
+              >
+                <Text
+                  className={cn(
+                    'text-xs font-bold',
+                    isSelected ? 'text-primary' : 'text-muted-foreground'
+                  )}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Live Invoice Preview Box */}
+        <View className="rounded-xl border border-dashed border-primary/40 bg-primary/5 p-3 flex-row items-center justify-between">
+          <View>
+            <Text className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
+              {t('settings.counterPreview')}
+            </Text>
+            <Text className="text-sm font-extrabold text-foreground font-mono mt-0.5">
+              {getInvoicePreview(counterNumber)}
+            </Text>
+          </View>
+          <View className="h-7 px-2.5 rounded-full bg-primary/15 items-center justify-center">
+            <Text className="text-[11px] font-bold text-primary">
+              {counterNumber === 0
+                ? t('settings.singleBadge')
+                : t('settings.registerBadge', { num: counterNumber })}
+            </Text>
+          </View>
+        </View>
+      </Card>
+
       {/* Navigation Sub-Modules */}
       <Text className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground mb-2 px-1">
         {t('settings.hardwareAndSystem')}
       </Text>
 
       <View className="gap-2.5 mb-5">
+        {/* Cashier Mode Switch Card */}
+        <Card className="p-4 rounded-card bg-card border border-border flex-row items-center justify-between shadow-sm">
+          <View className="flex-row items-center gap-3.5 flex-1 pr-3">
+            <View className="h-10 w-10 rounded-xl bg-primary/10 items-center justify-center">
+              <Icon as={UserCheck} size={20} className="text-primary" />
+            </View>
+            <View className="flex-1">
+              <View className="flex-row items-center gap-2">
+                <Text className="font-bold text-sm text-foreground">{t('settings.cashierMode')}</Text>
+                <View className={cn(
+                  'px-2 py-0.5 rounded-full',
+                  isCashierMode ? 'bg-amber-500/20' : 'bg-emerald-500/20'
+                )}>
+                  <Text className={cn(
+                    'text-[10px] font-extrabold',
+                    isCashierMode ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
+                  )}>
+                    {isCashierMode ? t('settings.cashierModeActiveBadge') : t('settings.ownerModeActiveBadge')}
+                  </Text>
+                </View>
+              </View>
+              <Text className="text-xs text-muted-foreground mt-0.5">{t('settings.cashierModeSub')}</Text>
+            </View>
+          </View>
+          <Switch
+            value={isCashierMode}
+            onValueChange={handleToggleCashierMode}
+            trackColor={{ false: '#767577', true: '#2563eb' }}
+          />
+        </Card>
         <Pressable
           onPress={() => router.push('/settings/printer')}
           className="active:opacity-95"
@@ -687,6 +840,31 @@ function BusinessProfileForm({ initial }: { initial: SettingsMap }) {
 
       {/* Trial Status */}
       <TrialStatusCard />
+
+      <OwnerPinModal
+        visible={showCashierPinModal}
+        onClose={() => setShowCashierPinModal(false)}
+        onSuccess={() => {
+          setCashierMode(false);
+          showToast(t('settings.ownerModeActiveBadge'), 'success');
+        }}
+        title={t('settings.turnOffCashierMode')}
+        subtitle={t('settings.turnOffCashierModeSub')}
+      />
+
+      <AlertModal
+        visible={showPinRequiredModal}
+        title={t('settings.cashierMode')}
+        message={t('settings.ownerPinRequired')}
+        type="warning"
+        confirmText={t('settings.manageAppSecurity')}
+        cancelText={t('common.cancel')}
+        onConfirm={() => {
+          setShowPinRequiredModal(false);
+          router.push('/settings/set-pin');
+        }}
+        onCancel={() => setShowPinRequiredModal(false)}
+      />
     </ScrollView>
   );
 }
@@ -705,6 +883,7 @@ interface LogoPickerProps {
 
 function LogoPicker({ logoUri, onLogoChange, onLogoRemove, title, hideBorder, onSaveFile }: LogoPickerProps) {
   const { t } = useTranslation();
+  const showToast = useUiStore((s) => s.showToast);
   const [imageError, setImageError] = useState(false);
   const [picking, setPicking] = useState(false);
   const [showRemoveModal, setShowRemoveModal] = useState(false);
@@ -727,10 +906,7 @@ function LogoPicker({ logoUri, onLogoChange, onLogoRemove, title, hideBorder, on
 
         const asset = result.assets[0];
         if (asset.fileSize && asset.fileSize > MAX_FILE_SIZE_BYTES) {
-          Alert.alert(
-            t('settings.logoPickerTitle'),
-            'Image is too large. Please choose a smaller photo (under 10 MB).'
-          );
+          showToast(t('settings.logoTooLarge'), 'error');
           return;
         }
 
@@ -740,7 +916,7 @@ function LogoPicker({ logoUri, onLogoChange, onLogoRemove, title, hideBorder, on
         await onLogoChange(savedPath);
       });
     } catch {
-      Alert.alert(t('settings.logoPickerTitle'), 'Failed to save logo. Please try again.');
+      showToast(t('settings.logoSaveFailed'), 'error');
     } finally {
       setPicking(false);
     }
@@ -902,127 +1078,327 @@ function ThemePicker() {
 }
 
 // ---------------------------------------------------------------------------
-// TrialStatusCard
+// Subscription & Trial Status Card
 // ---------------------------------------------------------------------------
 function TrialStatusCard() {
   const { data: trial, refetch } = useTrialStatus();
-  const activateLicense = useActivateLicense();
+  const activateSubscription = useActivateSubscription();
+  const syncSubscription = useSyncSubscription();
+  const unlinkSubscription = useUnlinkSubscription();
   const showToast = useUiStore((s) => s.showToast);
   const { t } = useTranslation();
+
   const [showInput, setShowInput] = useState(false);
+  const [showScanner, setShowScanner] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
+  const [showUnlinkModal, setShowUnlinkModal] = useState(false);
 
   if (!trial) return null;
 
-  async function handleActivate() {
+  async function handleActivate(activationCodeToUse?: string) {
     setError('');
-    if (!code.trim()) { setError(t('trial.pleaseEnterCode')); return; }
-    const success = await activateLicense.mutateAsync(code);
-    if (success) {
+    const targetCode = (activationCodeToUse || code).trim().toUpperCase();
+    if (!targetCode) {
+      setError(t('trial.pleaseEnterCode'));
+      return;
+    }
+
+    const result = await activateSubscription.mutateAsync(targetCode);
+    if (result.success) {
       await refetch();
       setShowInput(false);
+      setShowScanner(false);
       setCode('');
-      showToast(t('trial.activatedSuccess'), 'success');
+      showToast(
+        result.subscription?.customerName
+          ? `Activated for ${result.subscription.customerName}!`
+          : t('trial.activatedSuccess'),
+        'success'
+      );
     } else {
-      setError(t('trial.invalidCode'));
+      setError(result.error || t('trial.invalidCode'));
+      showToast(result.error || t('trial.invalidCode'), 'error');
     }
   }
 
-  if (trial.isActivated) {
+
+  async function handleSync() {
+    const result = await syncSubscription.mutateAsync();
+    if (result.success) {
+      showToast(t('trial.syncedSuccess'), 'success');
+    } else {
+      showToast(result.error || t('trial.syncFailed'), 'error');
+    }
+  }
+
+  function confirmUnlink() {
+    setShowUnlinkModal(true);
+  }
+
+  const unlinkModal = (
+    <AlertModal
+      visible={showUnlinkModal}
+      title={t('trial.unlinkDeviceTitle')}
+      message={t('trial.unlinkDeviceConfirm')}
+      type="danger"
+      confirmText={t('trial.unlinkDeviceAction')}
+      cancelText={t('common.cancel')}
+      onConfirm={async () => {
+        setShowUnlinkModal(false);
+        await unlinkSubscription.mutateAsync();
+        showToast(t('trial.deviceUnlinked'), 'info');
+      }}
+      onCancel={() => setShowUnlinkModal(false)}
+    />
+  );
+
+  // 1. Cloud-Managed Active Subscription
+  if (trial.isActivated && trial.isSubscription) {
+    const expiresFormatted = trial.expiresAt
+      ? trial.expiresAt.toLocaleDateString()
+      : t('trial.statusActive');
+
+    const daysText =
+      trial.daysRemaining === 1
+        ? t('trial.dayLeft', { days: 1 })
+        : t('trial.daysLeft', { days: trial.daysRemaining });
+
+    const intervalLabel = trial.interval
+      ? trial.interval === 'lifetime'
+        ? t('trial.lifetime')
+        : trial.interval.toUpperCase()
+      : t('trial.managed');
+
     return (
-      <Card className="mt-5 p-4 rounded-card bg-primary/5 border border-primary/20 shadow-sm">
-        <View className="flex-row items-center gap-3">
-          <View className="h-10 w-10 rounded-xl bg-primary/15 items-center justify-center">
-            <Icon as={ShieldCheck} size={20} className="text-primary" />
+      <>
+        <Card className="mt-5 p-4 rounded-card bg-primary/5 border border-primary/20 shadow-sm">
+          <View className="flex-row items-center justify-between mb-3">
+            <View className="flex-row items-center gap-2.5">
+              <View className="h-9 w-9 rounded-xl bg-primary/15 items-center justify-center">
+                <Icon as={ShieldCheck} size={18} className="text-primary" />
+              </View>
+              <View>
+                <Text className="text-sm font-bold text-foreground">
+                  {trial.customerName || t('trial.activeSubscription')}
+                </Text>
+                <Text className="text-[11px] text-muted-foreground">
+                  {trial.planName || t('trial.cloudErp')} • {intervalLabel}
+                </Text>
+              </View>
+            </View>
+            <View className="px-2.5 py-1 rounded-full bg-primary/15 border border-primary/30">
+              <Text className="text-[10px] font-bold text-primary">{t('trial.statusActive')}</Text>
+            </View>
           </View>
-          <View className="flex-1">
-            <Text className="text-sm font-bold text-primary">{t('trial.fullVersionActivated')}</Text>
-            <Text className="text-xs text-muted-foreground">{t('trial.deviceId')}: <Text className="font-mono font-bold">{trial.deviceId}</Text></Text>
+
+          {/* Details Grid */}
+          <View className="bg-card/70 rounded-2xl p-3 border border-border/60 gap-2 mb-3">
+            <View className="flex-row justify-between items-center">
+              <Text className="text-xs text-muted-foreground">{t('trial.validUntil')}</Text>
+              <Text className="text-xs font-semibold text-foreground">
+                {expiresFormatted} ({daysText})
+              </Text>
+            </View>
+            {trial.activationCode && (
+              <View className="flex-row justify-between items-center">
+                <Text className="text-xs text-muted-foreground">{t('trial.activationCode')}</Text>
+                <Text className="text-xs font-mono font-bold text-primary">
+                  {trial.activationCode}
+                </Text>
+              </View>
+            )}
+            <View className="flex-row justify-between items-center">
+              <Text className="text-xs text-muted-foreground">{t('trial.hardwareDeviceId')}</Text>
+              <Text className="text-xs font-mono text-muted-foreground">
+                {trial.deviceId}
+              </Text>
+            </View>
           </View>
-        </View>
-      </Card>
+
+          {/* Action Buttons */}
+          <View className="flex-row gap-2">
+            <Button
+              variant="outline"
+              onPress={handleSync}
+              loading={syncSubscription.isPending}
+              className="flex-1 rounded-xl h-9 text-xs border-primary/30"
+            >
+              <View className="flex-row items-center gap-1.5">
+                <Icon as={RefreshCw} size={13} className="text-primary" />
+                <Text className="text-xs font-bold text-primary">{t('trial.syncNow')}</Text>
+              </View>
+            </Button>
+
+            <Button
+              variant="outline"
+              onPress={confirmUnlink}
+              loading={unlinkSubscription.isPending}
+              className="rounded-xl h-9 px-3 text-xs border-destructive/30"
+            >
+              <View className="flex-row items-center gap-1">
+                <Icon as={Unlink} size={13} className="text-destructive" />
+                <Text className="text-xs font-semibold text-destructive">{t('trial.unlink')}</Text>
+              </View>
+            </Button>
+          </View>
+        </Card>
+        {unlinkModal}
+      </>
     );
   }
 
+  // 2. Legacy Key Activated
+  if (trial.isActivated) {
+    return (
+      <>
+        <Card className="mt-5 p-4 rounded-card bg-primary/5 border border-primary/20 shadow-sm">
+          <View className="flex-row items-center justify-between mb-2">
+            <View className="flex-row items-center gap-3">
+              <View className="h-9 w-9 rounded-xl bg-primary/15 items-center justify-center">
+                <Icon as={ShieldCheck} size={18} className="text-primary" />
+              </View>
+              <View>
+                <Text className="text-sm font-bold text-primary">{t('trial.fullVersionActivated')}</Text>
+                <Text className="text-xs text-muted-foreground">
+                  {t('trial.deviceId')}: <Text className="font-mono font-bold">{trial.deviceId}</Text>
+                </Text>
+              </View>
+            </View>
+            <Button
+              variant="outline"
+              onPress={confirmUnlink}
+              className="rounded-xl h-8 px-2.5 border-destructive/30"
+            >
+              <Icon as={Unlink} size={12} className="text-destructive" />
+            </Button>
+          </View>
+        </Card>
+        {unlinkModal}
+      </>
+    );
+  }
+
+  // 3. Unactivated / Trial / Expired
   const urgent = trial.daysRemaining <= 3;
-  const daysText = trial.daysRemaining === 1
-    ? t('trial.trialDaysLeft', { days: 1 })
-    : t('trial.trialDaysLeftPlural', { days: trial.daysRemaining });
+  const daysText =
+    trial.daysRemaining === 1
+      ? t('trial.trialDaysLeft', { days: 1 })
+      : t('trial.trialDaysLeftPlural', { days: trial.daysRemaining });
 
   return (
-    <Card className={cn('mt-5 p-4 rounded-card border shadow-sm', urgent ? 'bg-destructive/5 border-destructive/30' : 'bg-card border-border')}>
-      <View className="flex-row items-center gap-3 mb-3">
-        <View className={cn('h-10 w-10 rounded-xl items-center justify-center', urgent ? 'bg-destructive/15' : 'bg-muted')}>
-          <Icon as={Clock} size={20} className={urgent ? 'text-destructive' : 'text-muted-foreground'} />
+    <>
+      <Card
+        className={cn(
+          'mt-5 p-4 rounded-card border shadow-sm',
+          urgent ? 'bg-destructive/5 border-destructive/30' : 'bg-card border-border'
+        )}
+      >
+        <View className="flex-row items-center gap-3 mb-3">
+          <View
+            className={cn(
+              'h-10 w-10 rounded-xl items-center justify-center',
+              urgent ? 'bg-destructive/15' : 'bg-muted'
+            )}
+          >
+            <Icon as={Clock} size={20} className={urgent ? 'text-destructive' : 'text-muted-foreground'} />
+          </View>
+          <View className="flex-1">
+            <Text className={cn('text-sm font-bold', urgent ? 'text-destructive' : 'text-foreground')}>
+              {trial.isExpired ? t('trial.trialExpired') : daysText}
+            </Text>
+            <Text className="text-xs text-muted-foreground">
+              {t('trial.deviceId')}:{' '}
+              <Text className="font-mono font-bold text-foreground">{trial.deviceId}</Text>
+            </Text>
+          </View>
         </View>
-        <View className="flex-1">
-          <Text className={cn('text-sm font-bold', urgent ? 'text-destructive' : 'text-foreground')}>
-            {trial.isExpired ? t('trial.trialExpired') : daysText}
-          </Text>
-          <Text className="text-xs text-muted-foreground">
-            {t('trial.deviceId')}: <Text className="font-mono font-bold text-foreground">{trial.deviceId}</Text>
-          </Text>
-        </View>
-      </View>
 
-      {!showInput ? (
-        <View className="gap-2">
-          <View className="flex-row gap-2">
+        {!showInput ? (
+          <View className="gap-2">
+            <View className="flex-row gap-2">
+              <Pressable
+                onPress={() => setShowScanner(true)}
+                className="flex-1 flex-row items-center justify-center gap-1.5 border border-primary bg-primary rounded-xl py-2.5 active:scale-[0.98]"
+              >
+                <Icon as={QrCode} size={15} className="text-primary-foreground" />
+                <Text className="text-xs font-bold text-primary-foreground">{t('trial.scanQr')}</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => setShowInput(true)}
+                className="flex-1 flex-row items-center justify-center gap-1.5 border border-primary/40 bg-primary/5 rounded-xl py-2.5 active:scale-[0.98]"
+              >
+                <Icon as={KeyRound} size={15} className="text-primary" />
+                <Text className="text-xs font-bold text-primary">{t('trial.enterCode')}</Text>
+              </Pressable>
+            </View>
+
             <Pressable
               onPress={() => {
-                const msg = encodeURIComponent(`Hi, I want to request an activation key for Zyn Mobile ERP.\nMy Device ID is: ${trial.deviceId}`);
+                const msg = encodeURIComponent(
+                  t('trial.whatsappRequestMsg', { deviceId: trial.deviceId })
+                );
                 Linking.openURL(`https://wa.me/918590001067?text=${msg}`).catch(() =>
                   Linking.openURL(`tel:+918590001067`)
                 );
               }}
-              className="flex-1 flex-row items-center justify-center gap-1.5 border border-green-600/40 bg-green-600/10 rounded-xl py-2.5 active:scale-[0.98]"
+              className="w-full flex-row items-center justify-center gap-1.5 border border-green-600/40 bg-green-600/10 rounded-xl py-2.5 active:scale-[0.98]"
             >
               <Icon as={MessageCircle} size={15} className="text-green-600" />
-              <Text className="text-xs font-bold text-green-700 dark:text-green-400">{t('trial.requestKey')}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setShowInput(true)}
-              className="flex-1 flex-row items-center justify-center gap-1.5 border border-primary/40 bg-primary/5 rounded-xl py-2.5 active:scale-[0.98]"
-            >
-              <Icon as={KeyRound} size={15} className="text-primary" />
-              <Text className="text-xs font-bold text-primary">{t('trial.enterCode')}</Text>
+              <Text className="text-xs font-bold text-green-700 dark:text-green-400">
+                {t('trial.requestKey')}
+              </Text>
             </Pressable>
           </View>
-        </View>
-      ) : (
-        <View className="gap-2">
-          <View className="border border-border rounded-xl overflow-hidden bg-background">
-            <TextInput
-              value={code}
-              onChangeText={(t) => { setCode(t.toUpperCase()); setError(''); }}
-              placeholder={`ZYN-${trial.deviceId}-XXXXXX`}
-              placeholderTextColor="#888"
-              autoCapitalize="characters"
-              autoCorrect={false}
-              className="px-3 py-2.5 text-sm font-mono tracking-wider text-foreground"
-            />
+        ) : (
+          <View className="gap-2">
+            <View className="border border-border rounded-xl overflow-hidden bg-background">
+              <TextInput
+                value={code}
+                onChangeText={(txt) => {
+                  setCode(txt.toUpperCase());
+                  setError('');
+                }}
+                placeholder={t('trial.codePlaceholder')}
+                placeholderTextColor="#888"
+                autoCapitalize="characters"
+                autoCorrect={false}
+                className="px-3 py-2.5 text-sm font-mono tracking-wider text-foreground"
+              />
+            </View>
+            {!!error && <Text className="text-xs text-destructive font-semibold px-1">{error}</Text>}
+            <View className="flex-row gap-2">
+              <Button
+                variant="outline"
+                onPress={() => {
+                  setShowInput(false);
+                  setCode('');
+                  setError('');
+                }}
+                className="flex-1 rounded-xl h-9"
+              >
+                <Text className="text-xs font-bold text-foreground">{t('common.cancel')}</Text>
+              </Button>
+              <Button
+                onPress={() => handleActivate()}
+                loading={activateSubscription.isPending}
+                className="flex-1 rounded-xl h-9 bg-primary"
+              >
+                <Text className="text-xs font-bold text-primary-foreground">{t('common.save')}</Text>
+              </Button>
+            </View>
           </View>
-          {!!error && <Text className="text-xs text-destructive font-semibold px-1">{error}</Text>}
-          <View className="flex-row gap-2">
-            <Button
-              variant="outline"
-              onPress={() => { setShowInput(false); setCode(''); setError(''); }}
-              className="flex-1 rounded-xl h-9"
-            >
-              <Text className="text-xs font-bold text-foreground">{t('common.cancel')}</Text>
-            </Button>
-            <Button
-              onPress={handleActivate}
-              loading={activateLicense.isPending}
-              className="flex-1 rounded-xl h-9 bg-primary"
-            >
-              <Text className="text-xs font-bold text-primary-foreground">{t('common.save')}</Text>
-            </Button>
-          </View>
-        </View>
-      )}
-    </Card>
+        )}
+
+        <BarcodeScannerModal
+          visible={showScanner}
+          onClose={() => setShowScanner(false)}
+          onScanned={(scanned) => handleActivate(scanned)}
+        />
+      </Card>
+      {unlinkModal}
+    </>
   );
 }
 

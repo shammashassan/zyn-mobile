@@ -80,7 +80,10 @@
       "expo-sharing",
       "expo-splash-screen",
       "./plugins/withFragileUserData.js",
-      "./plugins/withSplitApks.js"
+      "./plugins/withSplitApks.js",
+      "expo-localization",
+      "expo-web-browser",
+      "@react-native-google-signin/google-signin"
     ],
     "experiments": {
       "typedRoutes": true

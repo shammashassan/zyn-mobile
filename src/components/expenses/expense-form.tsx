@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useState, useEffect } from 'react';
-import { View, Pressable, ScrollView, Image, Modal, Alert, TextInput, Keyboard, Platform } from 'react-native';
+import { View, Pressable, ScrollView, Image, Modal, TextInput, Keyboard, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, Check, Image as ImageIcon, Trash2, X, Building2, Phone } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import type { Expense } from '@/db/schema';
 import { validateExpenseForm } from './expense-summary';
 import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
+import { AlertModal } from '@/components/shared/alert-modal';
 import { withLockSuppression } from '@/stores/appLockStore';
 
 const PAYMENT_METHODS = ['cash', 'card', 'transfer'] as const;
@@ -67,6 +68,7 @@ export function ExpenseForm({
   const [supplierSearch, setSupplierSearch] = useState('');
   const [showPickerModal, setShowPickerModal] = useState(false);
   const [showCameraModal, setShowCameraModal] = useState(false);
+  const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const { data: categories } = useExpenseCategories();
@@ -86,10 +88,7 @@ export function ExpenseForm({
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert(
-          t('expenses.permissionRequired'),
-          t('expenses.permissionSub')
-        );
+        setShowPermissionModal(true);
         setError(t('expenses.permissionError'));
         return;
       }
@@ -363,6 +362,15 @@ export function ExpenseForm({
         visible={showCameraModal}
         onClose={() => setShowCameraModal(false)}
         onCaptured={(uri) => set('receiptPath', uri)}
+      />
+
+      <AlertModal
+        visible={showPermissionModal}
+        title={t('expenses.permissionRequired')}
+        message={t('expenses.permissionSub')}
+        type="warning"
+        confirmText={t('common.ok')}
+        onConfirm={() => setShowPermissionModal(false)}
       />
     </View>
   );

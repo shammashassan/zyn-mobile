@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Store, Database } from 'lucide-react-native';
+import { Store, Database, ChevronLeft } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { OnboardingProgress } from '@/components/shared/onboarding-progress';
 import { Text } from '@/components/ui/text';
@@ -81,7 +81,14 @@ export default function Step1() {
       <OnboardingProgress step={1} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
         <ScrollView contentContainerClassName="flex-grow justify-between pb-6" keyboardShouldPersistTaps="handled">
-          <View className="px-6 pt-6">
+          <View className="px-6 pt-4">
+            <Pressable
+              onPress={() => router.replace('/onboarding')}
+              className="flex-row items-center gap-1 mb-4 self-start py-1 px-2 -ml-2 rounded-lg active:bg-muted"
+            >
+              <Icon as={ChevronLeft} size={16} className="text-muted-foreground" />
+              <Text className="text-xs font-semibold text-muted-foreground">{t('welcome.backToWelcome')}</Text>
+            </Pressable>
             <Text className="text-3xl font-black text-foreground mb-1">{t('onboarding.welcome')}</Text>
             <Text className="text-xs font-semibold text-muted-foreground mb-8">
               {t('onboarding.step1Subtitle')}

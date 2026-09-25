@@ -16,6 +16,7 @@ import migrations from '@/db/migrations/migrations';
 import { db } from '@/db/client';
 import { queryClient } from '@/lib/query-client';
 import { useAppLockStore } from '@/stores/appLockStore';
+import { useRoleStore } from '@/stores/roleStore';
 import { hasPinSet } from '@/services/auth.service';
 import { ToastHost } from '@/components/shared/toast-host';
 import { registerLowStockBackgroundTask } from '@/lib/backgroundTasks';
@@ -83,6 +84,7 @@ function AppLockGate() {
   const isLocked = useAppLockStore((s) => s.isLocked);
   const onAppBackgrounded = useAppLockStore((s) => s.onAppBackgrounded);
   const checkShouldLock = useAppLockStore((s) => s.checkShouldLock);
+  const isCashierMode = useRoleStore((s) => s.isCashierMode);
   const rootNavigationState = useRootNavigationState();
 
   useEffect(() => {
@@ -101,9 +103,9 @@ function AppLockGate() {
       }
 
       // Only trigger the lock check when coming back from a TRUE background.
-      // Ignore inactive→active cycles that never went through 'background'.
+      // In Cashier Mode, keep the terminal open so cashiers can bill customers seamlessly.
       if (wasBackground && isActive) {
-        if (enabled) {
+        if (enabled && !isCashierMode) {
           const pinSet = await hasPinSet();
           if (pinSet && checkShouldLock()) {
             lock();
@@ -114,7 +116,7 @@ function AppLockGate() {
       appState = next;
     });
     return () => subscription.remove();
-  }, [enabled, lock, onAppBackgrounded, checkShouldLock]);
+  }, [enabled, lock, onAppBackgrounded, checkShouldLock, isCashierMode]);
 
   useEffect(() => {
     if (isLocked && rootNavigationState?.key) {

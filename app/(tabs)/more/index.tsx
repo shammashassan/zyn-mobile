@@ -14,6 +14,9 @@ import {
   Handshake,
   Landmark,
   SlidersHorizontal,
+  Lock,
+  Unlock,
+  ShieldCheck,
 } from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
@@ -21,6 +24,9 @@ import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { PageHeader } from '@/components/shared/page-header';
 import { useTranslation, type TranslationKey } from '@/lib/i18n';
+import { useRoleStore } from '@/stores/roleStore';
+import { OwnerPinModal } from '@/components/shared/owner-pin-modal';
+import { cn } from '@/lib/utils';
 
 const ICON_MAP = {
   purchases: ShoppingCart,
@@ -86,8 +92,29 @@ const MORE_GROUPS: MoreGroupConfig[] = [
   },
 ];
 
+const OWNER_ONLY_KEYS = new Set(['reports', 'settings', 'salary', 'purchases']);
+
 export default function MoreIndex() {
   const { t } = useTranslation();
+  const { isCashierMode, isOwnerUnlocked, lockOwnerSession } = useRoleStore();
+  const [pinModalVisible, setPinModalVisible] = React.useState(false);
+  const [pendingHref, setPendingHref] = React.useState<string | null>(null);
+
+  function handleNavigate(itemKey: string, href: string) {
+    if (isCashierMode && !isOwnerUnlocked && OWNER_ONLY_KEYS.has(itemKey)) {
+      setPendingHref(href);
+      setPinModalVisible(true);
+      return;
+    }
+    router.push(href as any);
+  }
+
+  function handlePinSuccess() {
+    if (pendingHref) {
+      router.push(pendingHref as any);
+      setPendingHref(null);
+    }
+  }
 
   return (
     <Screen>
@@ -97,6 +124,56 @@ export default function MoreIndex() {
       />
 
       <ScrollView className="flex-1" contentContainerClassName="px-4 py-3 pb-28">
+        {/* Cashier Mode Status Banner */}
+        {isCashierMode && (
+          <Pressable
+            onPress={() => {
+              if (isOwnerUnlocked) {
+                lockOwnerSession();
+              } else {
+                setPendingHref(null);
+                setPinModalVisible(true);
+              }
+            }}
+            className={cn(
+              'mb-5 p-3.5 rounded-2xl border flex-row items-center justify-between active:opacity-90',
+              isOwnerUnlocked
+                ? 'border-emerald-500/30 bg-emerald-500/10'
+                : 'border-amber-500/30 bg-amber-500/10'
+            )}
+          >
+            <View className="flex-row items-center gap-3 flex-1">
+              <View
+                className={cn(
+                  'h-9 w-9 rounded-xl items-center justify-center',
+                  isOwnerUnlocked ? 'bg-emerald-500/20' : 'bg-amber-500/20'
+                )}
+              >
+                <Icon
+                  as={isOwnerUnlocked ? Unlock : Lock}
+                  size={18}
+                  className={isOwnerUnlocked ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}
+                />
+              </View>
+              <View className="flex-1">
+                <Text
+                  className={cn(
+                    'font-bold text-xs',
+                    isOwnerUnlocked ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
+                  )}
+                >
+                  {isOwnerUnlocked ? 'Owner Access Unlocked' : 'Cashier Mode Active (Protected)'}
+                </Text>
+                <Text className="text-[11px] text-muted-foreground mt-0.5">
+                  {isOwnerUnlocked
+                    ? 'Session unlocked. Tap here to lock back into Cashier Mode.'
+                    : 'Reports & settings are PIN-protected. Tap to enter Owner PIN.'}
+                </Text>
+              </View>
+            </View>
+          </Pressable>
+        )}
+
         {MORE_GROUPS.map((group) => (
           <View key={group.groupKey} className="mb-6">
             <View className="flex-row items-center gap-1.5 mb-2.5 px-1">
@@ -114,11 +191,12 @@ export default function MoreIndex() {
                 const IconComp = ICON_MAP[item.key as keyof typeof ICON_MAP] || ShoppingCart;
                 const label = t(item.labelKey);
                 const subtitle = t(item.subKey);
+                const isLockedForCashier = isCashierMode && !isOwnerUnlocked && OWNER_ONLY_KEYS.has(item.key);
 
                 return (
                   <Pressable
                     key={item.key}
-                    onPress={() => router.push(item.href as any)}
+                    onPress={() => handleNavigate(item.key, item.href)}
                     className="active:opacity-95"
                     accessibilityLabel={`Navigate to ${label}`}
                   >
@@ -128,9 +206,19 @@ export default function MoreIndex() {
                           <Icon as={IconComp} size={22} className="text-primary" />
                         </View>
                         <View className="flex-1">
-                          <Text className="font-bold text-base text-foreground">
-                            {label}
-                          </Text>
+                          <View className="flex-row items-center gap-2">
+                            <Text className="font-bold text-base text-foreground">
+                              {label}
+                            </Text>
+                            {isLockedForCashier && (
+                              <View className="flex-row items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/15">
+                                <Icon as={Lock} size={10} className="text-amber-600 dark:text-amber-400" />
+                                <Text className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                  PIN
+                                </Text>
+                              </View>
+                            )}
+                          </View>
                           <Text className="text-xs text-muted-foreground mt-0.5" numberOfLines={1}>
                             {subtitle}
                           </Text>
@@ -146,6 +234,17 @@ export default function MoreIndex() {
           </View>
         ))}
       </ScrollView>
+
+      <OwnerPinModal
+        visible={pinModalVisible}
+        onClose={() => {
+          setPinModalVisible(false);
+          setPendingHref(null);
+        }}
+        onSuccess={handlePinSuccess}
+        title={t('settings.enterOwnerPin')}
+        subtitle={t('settings.cashierModeSub')}
+      />
     </Screen>
   );
 }

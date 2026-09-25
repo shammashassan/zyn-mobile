@@ -35,10 +35,10 @@ async function getNextPurchaseNumber(): Promise<string> {
   const startOfDay = new Date(date);
   startOfDay.setHours(0, 0, 0, 0);
 
-  const yyyy = date.getFullYear();
+  const yy = String(date.getFullYear()).slice(-2);
   const mm = String(date.getMonth() + 1).padStart(2, '0');
   const dd = String(date.getDate()).padStart(2, '0');
-  const dateStr = `${yyyy}${mm}${dd}`;
+  const dateStr = `${yy}${mm}${dd}`;
 
   const row = await db
     .select({ count: sql<number>`count(*)` })

@@ -28,6 +28,7 @@ export const SETTINGS_KEYS = {
   qrCodeImagePath: 'qr_code_image_path',
   qrCodeUpiId: 'qr_code_upi_id',
   qrCodePayeeName: 'qr_code_payee_name',
+  counterNumber: 'counter_number',
 } as const;
 
 export async function getAllSettings(): Promise<SettingsMap> {

@@ -6,6 +6,7 @@ import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/lib/i18n';
 
 export interface PageHeaderProps {
   title: string;
@@ -36,6 +37,7 @@ export function PageHeader({
   children,
   className,
 }: PageHeaderProps) {
+  const { t } = useTranslation();
   const handleBack = () => {
     if (onBack) {
       onBack();
@@ -54,7 +56,7 @@ export function PageHeader({
             variant="outline"
             size="icon"
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('common.back')}
             onPress={handleBack}
             className="h-10 w-10 rounded-2xl"
           >
@@ -88,7 +90,7 @@ export function PageHeader({
             variant={actionVariant}
             size="icon"
             accessibilityRole="button"
-            accessibilityLabel={actionLabel || 'Action'}
+            accessibilityLabel={actionLabel || t('common.action')}
             onPress={onAction}
             className="h-10 w-10 rounded-2xl"
           >

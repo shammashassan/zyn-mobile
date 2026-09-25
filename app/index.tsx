@@ -18,7 +18,7 @@ export default function Index() {
   }
 
   if (!onboardingComplete) {
-    return <Redirect href="/onboarding/step-1" />;
+    return <Redirect href="/onboarding" />;
   }
 
   if (trial?.isExpired) {
