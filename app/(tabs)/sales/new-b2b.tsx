@@ -463,7 +463,7 @@ export default function NewB2BSale() {
               <Pressable
                 onPress={() => setCustomer(null, t('sales.walkIn'))}
                 className="h-8 w-8 rounded-full bg-muted items-center justify-center active:opacity-80 ml-2"
-                accessibilityLabel="Deselect customer"
+                accessibilityLabel={t('common.remove')}
               >
                 <Icon as={X} size={16} className="text-muted-foreground" />
               </Pressable>

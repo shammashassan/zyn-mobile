@@ -114,6 +114,7 @@ type CenterActionButtonProps = {
 };
 
 function CenterActionButton({ isActionSheetOpen, onPress, onLongPress }: CenterActionButtonProps) {
+  const { t } = useTranslation();
   const scale = useSharedValue(1);
   const openProgress = useDerivedValue(
     () => withTiming(isActionSheetOpen ? 1 : 0, { duration: 200 }),
@@ -158,8 +159,8 @@ function CenterActionButton({ isActionSheetOpen, onPress, onLongPress }: CenterA
           onLongPress={handleLongPress}
           delayLongPress={200}
           accessibilityRole="button"
-          accessibilityLabel="New sale"
-          accessibilityHint="Double tap and hold for quick actions"
+          accessibilityLabel={t('dashboard.newSale')}
+          accessibilityHint={t('common.quickActionsSubtitle')}
           hitSlop={8}
           style={{ width: CENTER_BTN_SIZE, height: CENTER_BTN_SIZE, marginTop: -12 }}
           className="bg-primary rounded-full items-center justify-center shadow-lg elevation-8 border-2 border-card active:opacity-95"

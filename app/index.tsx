@@ -1,13 +1,11 @@
 import { Redirect } from 'expo-router';
 import { View, ActivityIndicator } from 'react-native';
 import { useOnboardingComplete } from '@/hooks/useSettings';
-import { useAppLockStore } from '@/stores/appLockStore';
 import { useTrialStatus } from '@/hooks/useTrial';
 
 export default function Index() {
   const { data: onboardingComplete, isLoading: onboardingLoading } = useOnboardingComplete();
   const { data: trial, isLoading: trialLoading } = useTrialStatus();
-  const isLocked = useAppLockStore((s) => s.isLocked);
 
   if (onboardingLoading || trialLoading) {
     return (
@@ -21,12 +19,31 @@ export default function Index() {
     return <Redirect href="/onboarding" />;
   }
 
-  if (trial?.isExpired) {
-    return <Redirect href="/trial-expired" />;
+  // 1. Hardware Blocked
+  if (trial?.isBlocked) {
+    return <Redirect href="/device-blocked" />;
   }
 
-  if (isLocked) {
-    return <Redirect href="/lock" />;
+  // 2. Hardware Unlinked / Revoked
+  if (trial?.isRevoked || trial?.status === 'UNREGISTERED') {
+    return <Redirect href="/device-unlinked" />;
+  }
+
+  // 3. Cloud Subscription Expired (Past Grace Period) or Suspended
+  if (trial?.isSubscription) {
+    const isLapsed =
+      trial.isSuspended ||
+      trial.isPastGracePeriod ||
+      (trial.isExpired && !trial.isInGracePeriod);
+
+    if (isLapsed) {
+      return <Redirect href="/subscription-lapsed" />;
+    }
+  }
+
+  // 4. 10-Day Local Trial Expired
+  if (!trial?.isSubscription && trial?.isTrialExpired) {
+    return <Redirect href="/trial-expired" />;
   }
 
   return <Redirect href="/(tabs)" />;

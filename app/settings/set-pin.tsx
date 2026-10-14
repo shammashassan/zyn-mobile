@@ -7,7 +7,7 @@ import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { setPin } from '@/services/auth.service';
-import { useAppLockStore } from '@/stores/appLockStore';
+import { useUiStore } from '@/stores/uiStore';
 import { PageHeader } from '@/components/shared/page-header';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -113,7 +113,6 @@ export default function SetPinScreen() {
   const [error, setError] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
-  const setEnabled = useAppLockStore((s) => s.setEnabled);
 
   const shakeX = useSharedValue(0);
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }));
@@ -153,9 +152,9 @@ export default function SetPinScreen() {
     setIsSuccess(true);
     triggerHaptic('success');
     await setPin(value);
-    setEnabled(true);
+    useUiStore.getState().showToast(t('security.pinSetSuccess'), 'success');
     setTimeout(() => {
-      router.replace('/settings/app-lock');
+      router.replace('/settings/cashier-security');
     }, 250);
   }
 
@@ -222,7 +221,7 @@ export default function SetPinScreen() {
                 key={d}
                 onPress={() => press(d)}
                 disabled={isSuccess}
-                accessibilityLabel={`Digit ${d}`}
+                accessibilityLabel={d}
                 style={{ marginHorizontal: 12 }}
               >
                 <Text className="text-2xl font-bold text-foreground">{d}</Text>
@@ -237,7 +236,7 @@ export default function SetPinScreen() {
                 key={d}
                 onPress={() => press(d)}
                 disabled={isSuccess}
-                accessibilityLabel={`Digit ${d}`}
+                accessibilityLabel={d}
                 style={{ marginHorizontal: 12 }}
               >
                 <Text className="text-2xl font-bold text-foreground">{d}</Text>
@@ -252,7 +251,7 @@ export default function SetPinScreen() {
                 key={d}
                 onPress={() => press(d)}
                 disabled={isSuccess}
-                accessibilityLabel={`Digit ${d}`}
+                accessibilityLabel={d}
                 style={{ marginHorizontal: 12 }}
               >
                 <Text className="text-2xl font-bold text-foreground">{d}</Text>
@@ -267,7 +266,7 @@ export default function SetPinScreen() {
             <KeypadButton
               onPress={() => press('0')}
               disabled={isSuccess}
-              accessibilityLabel="Digit 0"
+              accessibilityLabel="0"
               style={{ marginHorizontal: 12 }}
             >
               <Text className="text-2xl font-bold text-foreground">0</Text>
@@ -277,7 +276,7 @@ export default function SetPinScreen() {
               onPress={backspace}
               disabled={isSuccess || pin.length === 0}
               variant="destructive"
-              accessibilityLabel="Delete Last Digit"
+              accessibilityLabel={t('common.backspace')}
               style={{ marginHorizontal: 12 }}
             >
               <Icon as={Delete} size={22} className="text-muted-foreground" />

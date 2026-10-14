@@ -64,6 +64,9 @@ export default function Step1() {
       const content = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.UTF8 });
       
       const backupData = JSON.parse(content);
+      if (!backupService.validateBackup(backupData)) {
+        throw new Error('Invalid backup schema');
+      }
       await backupService.restoreBackup(backupData);
       
       // Update local state and bypass onboarding

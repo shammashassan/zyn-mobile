@@ -4,12 +4,17 @@ import {
   activateSubscription,
   activateWithAccount,
   activateWithGoogle,
+  completeWorkspaceActivation,
   syncSubscription,
   unlinkSubscription,
+  verifyDeviceWithServer,
   simulateTrialExpired,
   resetTrialTo10Days,
   type SubscriptionStatus,
   type StoredSubscriptionData,
+  type WorkspaceOption,
+  type PendingAuthData,
+  type ActivationResult,
 } from '@/services/subscription.service';
 
 export const TRIAL_QUERY_KEY = ['subscription', 'status'];
@@ -50,13 +55,13 @@ export function useActivateSubscription() {
 export function useActivateWithAccount() {
   const queryClient = useQueryClient();
   return useMutation<
-    { success: boolean; error?: string; subscription?: StoredSubscriptionData },
+    ActivationResult,
     Error,
-    { email: string; password: string; serverUrl?: string; counterNumber?: number }
+    { email: string; password: string; serverUrl?: string; counterNumber?: number; organizationId?: string }
   >({
     mutationFn: (params) => activateWithAccount(params),
     onSuccess: (result) => {
-      if (result.success) {
+      if (result.success && !result.requiresWorkspaceSelection) {
         queryClient.invalidateQueries({ queryKey: TRIAL_QUERY_KEY });
       }
     },
@@ -66,13 +71,29 @@ export function useActivateWithAccount() {
 export function useActivateWithGoogle() {
   const queryClient = useQueryClient();
   return useMutation<
-    { success: boolean; error?: string; subscription?: StoredSubscriptionData },
+    ActivationResult,
     Error,
-    { serverUrl?: string; counterNumber?: number } | void
+    { serverUrl?: string; counterNumber?: number; organizationId?: string; googleEmail?: string; idToken?: string } | void
   >({
     mutationFn: (params) => activateWithGoogle(params || undefined),
     onSuccess: (result) => {
-      if (result.success) {
+      if (result.success && !result.requiresWorkspaceSelection) {
+        queryClient.invalidateQueries({ queryKey: TRIAL_QUERY_KEY });
+      }
+    },
+  });
+}
+
+export function useCompleteWorkspaceActivation() {
+  const queryClient = useQueryClient();
+  return useMutation<
+    ActivationResult,
+    Error,
+    { pendingAuth: PendingAuthData; organizationId: string }
+  >({
+    mutationFn: (params) => completeWorkspaceActivation(params.pendingAuth, params.organizationId),
+    onSuccess: (result) => {
+      if (result.success && !result.requiresWorkspaceSelection) {
         queryClient.invalidateQueries({ queryKey: TRIAL_QUERY_KEY });
       }
     },
@@ -108,8 +129,8 @@ export function useSyncSubscription() {
 
 export function useUnlinkSubscription() {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: unlinkSubscription,
+  return useMutation<void, Error, 'admin_unlinked' | 'user_manual' | void>({
+    mutationFn: (reason) => unlinkSubscription(reason || 'user_manual'),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: TRIAL_QUERY_KEY });
     },
@@ -130,6 +151,16 @@ export function useResetTrial() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: resetTrialTo10Days,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: TRIAL_QUERY_KEY });
+    },
+  });
+}
+
+export function useVerifyDeviceStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: verifyDeviceWithServer,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: TRIAL_QUERY_KEY });
     },

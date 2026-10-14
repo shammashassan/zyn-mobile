@@ -45,7 +45,7 @@ export function PrintActionSheet({
       await onPrintThermal();
     } catch (err: any) {
       // Extract the friendly message thrown by thermal-printer.ts
-      const msg: string = err?.message || 'Could not reach the printer. Check Bluetooth and try again.';
+      const msg: string = err?.message || t('printer.couldNotReachPrinter');
       // Bluetooth connection failure — show inline, don't close sheet
       setPrintError(msg);
     }
@@ -100,8 +100,8 @@ export function PrintActionSheet({
             >
               <Icon as={Eye} size={22} className="text-primary" />
               <View className="flex-1">
-                <Text className="font-semibold text-base text-foreground">{t('common.view') || 'View PDF'}</Text>
-                <Text className="text-muted-foreground text-xs mt-0.5">Open and preview in app</Text>
+                <Text className="font-semibold text-base text-foreground">{t('printer.viewPdf')}</Text>
+                <Text className="text-muted-foreground text-xs mt-0.5">{t('printer.viewPdfSub')}</Text>
               </View>
             </Pressable>
           )}

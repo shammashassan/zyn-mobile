@@ -1,14 +1,13 @@
 import * as React from 'react';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { Modal, View, Pressable } from 'react-native';
-import { ShieldCheck, Fingerprint, X, Delete } from 'lucide-react-native';
+import { ShieldCheck, X, Delete } from 'lucide-react-native';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { hasPinSet, verifyPin, isBiometricAvailable, attemptBiometric } from '@/services/auth.service';
+import { hasPinSet, verifyPin } from '@/services/auth.service';
 import { useRoleStore } from '@/stores/roleStore';
 import { useTranslation } from '@/lib/i18n';
-import { router } from 'expo-router';
 
 export interface OwnerPinModalProps {
   visible: boolean;
@@ -36,24 +35,9 @@ function OwnerPinModalContent({
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pinSet, setPinSet] = useState<boolean>(true);
-  const [biometricSupported, setBiometricSupported] = useState<boolean>(false);
-
-  const handleBiometric = useCallback(async () => {
-    try {
-      const ok = await attemptBiometric();
-      if (ok) {
-        unlockOwnerSession();
-        onSuccess();
-        onClose();
-      }
-    } catch {
-      // User cancelled biometric prompt
-    }
-  }, [onClose, onSuccess, unlockOwnerSession]);
 
   useEffect(() => {
     hasPinSet().then(setPinSet);
-    isBiometricAvailable().then(setBiometricSupported);
   }, []);
 
   async function handleVerify(pinValue: string) {
@@ -119,17 +103,15 @@ function OwnerPinModalContent({
           {!pinSet ? (
             <View className="items-center py-4">
               <Text className="text-xs text-center text-muted-foreground mb-4">
-                {t('settings.ownerPinRequired')}
+                {t('settings.pinNotConfiguredNotice')}
               </Text>
               <Button
-                onPress={() => {
-                  onClose();
-                  router.push('/settings/set-pin');
-                }}
-                className="w-full rounded-2xl bg-primary h-11"
+                onPress={onClose}
+                variant="outline"
+                className="w-full rounded-2xl h-11"
               >
-                <Text className="font-semibold text-primary-foreground text-xs">
-                  {t('settings.manageAppSecurity')}
+                <Text className="font-semibold text-foreground text-xs">
+                  {t('common.close')}
                 </Text>
               </Button>
             </View>
@@ -186,19 +168,9 @@ function OwnerPinModalContent({
                   </View>
                 ))}
 
-                {/* Bottom Row: Biometrics, 0, Backspace */}
+                {/* Bottom Row: Spacer, 0, Backspace */}
                 <View className="flex-row justify-between gap-2">
-                  {biometricSupported ? (
-                    <Pressable
-                      onPress={handleBiometric}
-                      className="flex-1 h-12 rounded-2xl bg-primary/10 border border-primary/30 items-center justify-center active:scale-95"
-                      accessibilityLabel={t('settings.unlockWithBiometrics')}
-                    >
-                      <Icon as={Fingerprint} size={20} className="text-primary" />
-                    </Pressable>
-                  ) : (
-                    <View className="flex-1 h-12" />
-                  )}
+                  <View className="flex-1 h-12" />
 
                   <Pressable
                     onPress={() => handlePressDigit('0')}

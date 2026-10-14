@@ -162,12 +162,12 @@ export default function MoreIndex() {
                     isOwnerUnlocked ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
                   )}
                 >
-                  {isOwnerUnlocked ? 'Owner Access Unlocked' : 'Cashier Mode Active (Protected)'}
+                  {isOwnerUnlocked ? t('settings.ownerAccessUnlocked') : t('settings.cashierModeActiveProtected')}
                 </Text>
                 <Text className="text-[11px] text-muted-foreground mt-0.5">
                   {isOwnerUnlocked
-                    ? 'Session unlocked. Tap here to lock back into Cashier Mode.'
-                    : 'Reports & settings are PIN-protected. Tap to enter Owner PIN.'}
+                    ? t('settings.sessionUnlockedHint')
+                    : t('settings.reportsPinProtectedHint')}
                 </Text>
               </View>
             </View>
@@ -198,7 +198,7 @@ export default function MoreIndex() {
                     key={item.key}
                     onPress={() => handleNavigate(item.key, item.href)}
                     className="active:opacity-95"
-                    accessibilityLabel={`Navigate to ${label}`}
+                    accessibilityLabel={label}
                   >
                     <Card className="p-4 rounded-card bg-card border border-border flex-row items-center justify-between shadow-sm">
                       <View className="flex-row items-center gap-3.5 flex-1">

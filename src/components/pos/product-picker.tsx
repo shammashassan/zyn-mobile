@@ -109,7 +109,7 @@ export function ProductPicker({ currencySymbol, hideHeader = false }: { currency
             <Pressable
               key={product.id}
               accessibilityRole="button"
-              accessibilityLabel={`Add ${product.name} to cart`}
+              accessibilityLabel={product.name}
               disabled={outOfStock}
               onPress={() => addProduct(product)}
               className={cn( 'w-[48.5%] overflow-hidden rounded-3xl border border-border bg-card p-2.5 active:scale-[0.98]', outOfStock && 'opacity-45', )}

@@ -135,11 +135,11 @@ export function ProductForm({
 
   function handleSubmit() {
     if (!values.name.trim()) {
-      setError('Product name is required');
+      setError(t('products.nameRequired'));
       return;
     }
     if (!values.costPrice || !values.sellingPrice) {
-      setError('Cost and selling price are required');
+      setError(t('products.pricesRequired'));
       return;
     }
     setError(null);
@@ -268,7 +268,7 @@ export function ProductForm({
                 variant="outline"
                 size="icon"
                 onPress={() => setShowScanner(true)}
-                accessibilityLabel="Scan barcode"
+                accessibilityLabel={t('common.scanBarcode')}
                 className="h-12 w-12 rounded-2xl border-border bg-card shadow-sm active:scale-95"
               >
                 <Icon as={ScanLine} size={20} className="text-primary" />

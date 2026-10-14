@@ -20,6 +20,8 @@ import { formatDistanceToNow } from 'date-fns';
 import { enUS, ar, hi, enIN } from 'date-fns/locale';
 import { CardSkeleton } from '@/components/shared/skeleton';
 import { Screen } from '@/components/shared/screen';
+import { useRoleStore } from '@/stores/roleStore';
+import { OwnerPinModal } from '@/components/shared/owner-pin-modal';
 import { SalesTrendChart } from '@/components/dashboard/sales-trend-chart';
 import { getDashboardHealth } from '@/components/dashboard/dashboard-health';
 import { Text } from '@/components/ui/text';
@@ -62,6 +64,10 @@ export default function DashboardScreen() {
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
   const { t, language } = useTranslation();
+  const { isCashierMode, isOwnerUnlocked } = useRoleStore();
+  const isRestricted = isCashierMode && !isOwnerUnlocked;
+  const [pinModalVisible, setPinModalVisible] = useState(false);
+  const [pendingTarget, setPendingTarget] = useState<string | null>(null);
 
   useEffect(() => {
     checkLowStockAndNotify();
@@ -118,7 +124,7 @@ export default function DashboardScreen() {
             variant="outline"
             size="icon"
             accessibilityRole="button"
-            accessibilityLabel="Notifications"
+            accessibilityLabel={t('dashboard.systemNotifications')}
             onPress={() => router.push('/notifications')}
           >
             <Icon as={Bell} size={18} />
@@ -154,17 +160,21 @@ export default function DashboardScreen() {
                   <Text className="text-white font-semibold text-sm mt-1">{health.label}</Text>
                 </View>
                 <View className="rounded-2xl bg-white/10 px-3 py-2">
-                  <Text className="text-white/80 text-[10px] uppercase tracking-wider">{t('dashboard.margin')}</Text>
-                  <Text className="text-white font-bold text-base">{(kpis.data?.grossMarginPct ?? 0).toFixed(0)}%</Text>
+                  <Text className="text-white/80 text-[10px] uppercase tracking-wider">
+                    {isRestricted ? t('dashboard.transactions') : t('dashboard.margin')}
+                  </Text>
+                  <Text className="text-white font-bold text-base">
+                    {isRestricted ? (kpis.data?.todaySalesCount ?? 0) : `${(kpis.data?.grossMarginPct ?? 0).toFixed(0)}%`}
+                  </Text>
                 </View>
               </View>
             </LinearGradient>
 
             <View className="flex-row gap-3 mb-5">
               <SnapshotMetric
-                label={t('dashboard.grossProfit')}
-                value={formatMoney(kpis.data?.grossProfit ?? 0, symbol)}
-                subtext={t('dashboard.grossMargin', { rate: (kpis.data?.grossMarginPct ?? 0).toFixed(0) })}
+                label={isRestricted ? t('dashboard.transactions') : t('dashboard.grossProfit')}
+                value={isRestricted ? String(kpis.data?.todaySalesCount ?? 0) : formatMoney(kpis.data?.grossProfit ?? 0, symbol)}
+                subtext={isRestricted ? t('dashboard.transactionsToday', { count: kpis.data?.todaySalesCount ?? 0 }) : t('dashboard.grossMargin', { rate: (kpis.data?.grossMarginPct ?? 0).toFixed(0) })}
                 tone="success"
               />
               <SnapshotMetric
@@ -194,7 +204,7 @@ export default function DashboardScreen() {
             {health.action === 'review-stock' && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Review low stock products"
+                accessibilityLabel={t('dashboard.stockWatchlist')}
                 onPress={() => router.push('/(tabs)/products')}
                 className="h-11 w-11 items-center justify-center rounded-2xl bg-warning/10 active:scale-95"
               >
@@ -216,7 +226,18 @@ export default function DashboardScreen() {
             onPress={() => router.push('/(tabs)/sales/new-walkin')}
           />
           <View className="flex-1 gap-3">
-            <QuickAction icon={<Icon as={Package} size={18} className="text-primary" />} label={t('dashboard.product')} onPress={() => router.push('/(tabs)/products/new')} />
+            <QuickAction
+              icon={<Icon as={Package} size={18} className="text-primary" />}
+              label={t('dashboard.product')}
+              onPress={() => {
+                if (isRestricted) {
+                  setPendingTarget('/(tabs)/products/new');
+                  setPinModalVisible(true);
+                } else {
+                  router.push('/(tabs)/products/new');
+                }
+              }}
+            />
             <QuickAction icon={<Icon as={Receipt} size={18} className="text-primary" />} label={t('dashboard.expense')} onPress={() => router.push('/(tabs)/more/expenses/new')} />
           </View>
         </View>
@@ -263,7 +284,7 @@ export default function DashboardScreen() {
                   <Pressable
                     key={product.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`Review ${product.name} stock`}
+                    accessibilityLabel={product.name}
                     onPress={() => router.push(`/(tabs)/products/${product.id}`)}
                     className={index < (lowStock.data?.length ?? 0) - 1 ? 'mx-4 flex-row items-center py-3.5 border-b border-border active:opacity-70' : 'mx-4 flex-row items-center py-3.5 active:opacity-70'}
                   >
@@ -294,6 +315,24 @@ export default function DashboardScreen() {
           </>
         )}
       </ScrollView>
+
+      <OwnerPinModal
+        visible={pinModalVisible}
+        onClose={() => {
+          setPinModalVisible(false);
+          setPendingTarget(null);
+        }}
+        onSuccess={() => {
+          setPinModalVisible(false);
+          if (pendingTarget) {
+            const target = pendingTarget;
+            setPendingTarget(null);
+            router.push(target as any);
+          }
+        }}
+        title={t('settings.enterOwnerPin')}
+        subtitle={t('settings.cashierModeSub')}
+      />
     </Screen>
   );
 }

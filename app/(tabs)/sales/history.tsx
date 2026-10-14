@@ -209,7 +209,7 @@ export default function SalesHistory() {
         renderItem={({ item }) => (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Open ${item.saleNumber}`}
+            accessibilityLabel={item.saleNumber}
             onPress={() => router.push(`/(tabs)/sales/${item.id}`)}
             className="mb-3 rounded-3xl border border-border bg-card p-4 active:scale-[0.99] shadow-sm"
           >

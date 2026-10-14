@@ -7,6 +7,7 @@ import { Text } from '@/components/ui/text';
 import { Input } from '@/components/ui/input';
 import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/lib/i18n';
 
 export interface ComboboxProps<T> {
   label?: string;
@@ -30,7 +31,7 @@ export interface ComboboxProps<T> {
 
 export function Combobox<T>({
   label,
-  placeholder = 'Search by name...',
+  placeholder,
   value,
   items,
   getItemLabel,
@@ -40,12 +41,15 @@ export function Combobox<T>({
   onSelect,
   onSearchChange,
   searchQuery: externalSearchQuery,
-  emptyText = 'No matching items found',
+  emptyText,
   disabled = false,
   quickAddLabel,
   onQuickAdd,
   className,
 }: ComboboxProps<T>) {
+  const { t } = useTranslation();
+  const effectivePlaceholder = placeholder ?? t('common.search');
+  const effectiveEmptyText = emptyText ?? t('common.noMatchingItems');
   useColorScheme();
   const [open, setOpen] = useState(false);
   const [userQuery, setUserQuery] = useState<string | null>(null);
@@ -118,7 +122,7 @@ export function Combobox<T>({
               value={displayValue}
               onChangeText={handleInputChange}
               onFocus={handleFocus}
-              placeholder={placeholder}
+              placeholder={effectivePlaceholder}
               numberOfLines={1}
               className="flex-1 border-0 bg-transparent shadow-none px-0 text-base"
             />
@@ -127,7 +131,7 @@ export function Combobox<T>({
                 <Pressable
                   onPress={handleClear}
                   className="p-1 rounded-full active:bg-muted"
-                  accessibilityLabel="Clear selection"
+                  accessibilityLabel={t('common.remove')}
                 >
                   <Icon as={X} size={16} className={selectedItem ? 'text-destructive' : 'text-muted-foreground'} />
                 </Pressable>
@@ -150,7 +154,7 @@ export function Combobox<T>({
               disabled={disabled}
               onPress={onQuickAdd}
               accessibilityRole="button"
-              accessibilityLabel={quickAddLabel || 'Create new item'}
+              accessibilityLabel={quickAddLabel || t('common.add')}
               className="h-12 w-12 items-center justify-center rounded-2xl bg-primary shadow-sm active:opacity-90"
             >
               <Icon as={Plus} size={20} className="text-primary-foreground" />
@@ -219,7 +223,7 @@ export function Combobox<T>({
                 ) : (
                   <View className="p-4 items-center justify-center">
                     <Text className="text-xs font-medium text-muted-foreground text-center mb-2">
-                      {emptyText}
+                      {effectiveEmptyText}
                     </Text>
                     {onQuickAdd && quickAddLabel && (
                       <Pressable

@@ -5,8 +5,10 @@ import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { useCartStore, type CartItem } from '@/stores/cartStore';
 import { formatMoney } from '@/lib/currency';
+import { useTranslation } from '@/lib/i18n';
 
 export function CartLine({ item, currencySymbol }: { item: CartItem; currencySymbol: string }) {
+  const { t } = useTranslation();
   const { incrementItem, decrementItem, setQuantity, removeItem } = useCartStore();
   const lineTotal = item.unitPrice * item.quantity;
   
@@ -53,7 +55,7 @@ export function CartLine({ item, currencySymbol }: { item: CartItem; currencySym
       <View className="flex-row items-center gap-1.5 mr-2">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Decrease ${item.productName} quantity`}
+          accessibilityLabel="-"
           onPress={() => decrementItem(item.productId)}
           className="h-7 w-7 items-center justify-center rounded-lg bg-muted active:scale-95"
         >
@@ -75,7 +77,7 @@ export function CartLine({ item, currencySymbol }: { item: CartItem; currencySym
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Increase ${item.productName} quantity`}
+          accessibilityLabel="+"
           onPress={() => incrementItem(item.productId)}
           disabled={item.quantity >= item.availableStock}
           className="h-7 w-7 items-center justify-center rounded-lg bg-primary/10 active:scale-95 disabled:opacity-40"
@@ -90,7 +92,7 @@ export function CartLine({ item, currencySymbol }: { item: CartItem; currencySym
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Remove ${item.productName} from cart`}
+        accessibilityLabel={t('common.remove')}
         onPress={() => removeItem(item.productId)}
         className="ml-2 h-7 w-7 items-center justify-center rounded-lg bg-destructive/10 active:scale-95"
       >

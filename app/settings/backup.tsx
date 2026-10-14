@@ -1,10 +1,18 @@
 import * as React from 'react';
 import { useState } from 'react';
-import { View, Pressable, ScrollView, Modal } from 'react-native';
+import { View, Pressable, ScrollView, Modal, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
-import { useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Download, Upload, AlertTriangle } from 'lucide-react-native';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Download,
+  Upload,
+  AlertTriangle,
+  Cloud,
+  CloudUpload,
+  RefreshCw,
+  Clock,
+} from 'lucide-react-native';
 import { Screen } from '@/components/shared/screen';
 import { Text } from '@/components/ui/text';
 import { Card } from '@/components/ui/card';
@@ -18,11 +26,31 @@ import { withLockSuppression } from '@/stores/appLockStore';
 
 export default function BackupScreen() {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+
+  // Local backup states
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
-  const queryClient = useQueryClient();
   const [exportModalVisible, setExportModalVisible] = useState(false);
   const [backupData, setBackupData] = useState<{ uri: string; filename: string } | null>(null);
+
+  // Cloud backup states
+  const {
+    data: cloudBackups = [],
+    isLoading: loadingCloudBackups,
+    refetch: refetchCloudBackups,
+  } = useQuery<backupService.CloudBackupSummary[]>({
+    queryKey: ['cloudBackups'],
+    queryFn: async () => {
+      const res = await backupService.fetchCloudBackups();
+      if (res.success && res.backups) {
+        return res.backups;
+      }
+      return [];
+    },
+  });
+  const [uploadingCloud, setUploadingCloud] = useState(false);
+  const [restoringCloudId, setRestoringCloudId] = useState<string | null>(null);
 
   const [modalState, setModalState] = useState<{
     visible: boolean;
@@ -64,6 +92,56 @@ export default function BackupScreen() {
     });
   };
 
+  async function handleCloudBackup() {
+    setUploadingCloud(true);
+    try {
+      const res = await backupService.uploadBackupToCloud();
+      if (!res.success) {
+        showAlert(t('backup.cloudBackupFailed'), res.error || t('backup.couldNotUploadCloud'), 'danger');
+      } else {
+        showAlert(t('backup.cloudBackupComplete'), t('backup.cloudBackupSuccessMsg'), 'success');
+        await refetchCloudBackups();
+      }
+    } catch (e) {
+      showAlert(t('backup.cloudBackupFailed'), e instanceof Error ? e.message : t('backup.couldNotUploadCloud'), 'danger');
+    } finally {
+      setUploadingCloud(false);
+    }
+  }
+
+  function confirmRestoreCloudBackup(backup: backupService.CloudBackupSummary) {
+    const totalRows = Object.values(backup.tableCounts || {}).reduce((a, b) => a + b, 0);
+    const dateFormatted = new Date(backup.createdAt).toLocaleString();
+    const counterLabel = backup.counterName || (backup.counterNumber ? t('backup.counterBadge', { number: backup.counterNumber }) : t('backup.defaultRegister'));
+    const deviceLabel = backup.deviceName || t('backup.posTerminal');
+
+    showAlert(
+      t('backup.restoreCloudConfirmTitle'),
+      t('backup.restoreCloudConfirmMsg', { counter: counterLabel, device: deviceLabel, date: dateFormatted, count: totalRows }),
+      'danger',
+      t('backup.restoreSnapshot'),
+      async () => {
+        setRestoringCloudId(backup.id);
+        try {
+          const res = await backupService.restoreBackupFromCloud(backup.id);
+          if (!res.success) {
+            showAlert(t('backup.restoreFailed'), res.error || t('backup.couldNotRestoreBackup'), 'danger');
+          } else {
+            await queryClient.invalidateQueries();
+            showAlert(t('backup.cloudRestoreComplete'), t('backup.cloudRestoreSuccessMsg'), 'success', t('common.ok'), () => {
+              router.replace('/(tabs)');
+            });
+          }
+        } catch (e) {
+          showAlert(t('backup.restoreFailed'), e instanceof Error ? e.message : t('backup.couldNotRestoreBackup'), 'danger');
+        } finally {
+          setRestoringCloudId(null);
+        }
+      },
+      t('common.cancel'),
+    );
+  }
+
   async function handleExport() {
     setExporting(true);
     try {
@@ -97,7 +175,7 @@ export default function BackupScreen() {
         async () => {
           try {
             await backupService.restoreBackup(backup);
-            queryClient.invalidateQueries();
+            await queryClient.invalidateQueries();
             showAlert(t('backup.restoreComplete'), t('backup.dataRestoredMsg'), 'success', t('common.ok'), () => {
               router.replace('/(tabs)');
             });
@@ -124,9 +202,110 @@ export default function BackupScreen() {
         showBack
       />
 
-      <ScrollView className="flex-1" contentContainerClassName="px-4 py-4">
-        {/* Export Backup */}
-        <Card className="p-4 rounded-card bg-card border border-border mb-4 shadow-sm">
+      <ScrollView className="flex-1" contentContainerClassName="px-4 py-4 pb-12">
+        {/* ── Zyn Suite Cloud Backup Card ── */}
+        <Card className="p-4 rounded-3xl bg-card border border-primary/30 mb-5 shadow-sm">
+          <View className="flex-row items-center justify-between mb-2">
+            <View className="flex-row items-center gap-2">
+              <View className="p-2 rounded-xl bg-primary/10">
+                <Icon as={Cloud} size={20} className="text-primary" />
+              </View>
+              <View>
+                <Text className="font-bold text-base text-foreground">{t('backup.cloudBackupTitle')}</Text>
+                <Text className="text-xs text-muted-foreground">{t('backup.cloudBackupSubtitle')}</Text>
+              </View>
+            </View>
+            <Pressable
+              onPress={() => refetchCloudBackups()}
+              disabled={loadingCloudBackups}
+              className="p-2 rounded-xl bg-muted active:opacity-70"
+            >
+              <Icon as={RefreshCw} size={16} className={loadingCloudBackups ? 'text-primary animate-spin' : 'text-muted-foreground'} />
+            </Pressable>
+          </View>
+
+          <Text className="text-muted-foreground text-xs mb-4 leading-relaxed mt-1">
+            {t('backup.cloudBackupDescription')}
+          </Text>
+
+          <Button
+            onPress={handleCloudBackup}
+            loading={uploadingCloud}
+            className="rounded-2xl h-12 bg-primary active:opacity-90 shadow-sm mb-4"
+          >
+            <View className="flex-row items-center justify-center gap-2">
+              <Icon as={CloudUpload} size={18} className="text-primary-foreground" />
+              <Text className="text-primary-foreground font-bold">{t('backup.backupToCloudNow')}</Text>
+            </View>
+          </Button>
+
+          {/* Recent Cloud Snapshots List */}
+          <View className="pt-3 border-t border-border/40">
+            <Text className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+              {t('backup.recentCloudSnapshots')} ({cloudBackups.length})
+            </Text>
+
+            {loadingCloudBackups && cloudBackups.length === 0 ? (
+              <View className="py-4 items-center justify-center">
+                <ActivityIndicator size="small" />
+              </View>
+            ) : cloudBackups.length === 0 ? (
+              <View className="py-3 px-3 rounded-2xl bg-muted/40 items-center justify-center">
+                <Text className="text-xs text-muted-foreground">{t('backup.noCloudBackups')}</Text>
+              </View>
+            ) : (
+              <View className="flex-col gap-2">
+                {cloudBackups.slice(0, 3).map((item) => {
+                  const isRestoringThis = restoringCloudId === item.id;
+                  const dateStr = new Date(item.createdAt).toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  });
+                  const totalRows = Object.values(item.tableCounts || {}).reduce((a, b) => a + b, 0);
+
+                  return (
+                    <View
+                      key={item.id}
+                      className="p-3 rounded-2xl bg-muted/30 border border-border/40 flex-row items-center justify-between"
+                    >
+                      <View className="flex-1 mr-2">
+                        <View className="flex-row items-center gap-1.5 flex-wrap">
+                          <Icon as={Clock} size={13} className="text-muted-foreground" />
+                          <Text className="text-xs font-bold text-foreground">{dateStr}</Text>
+                          {(item.counterName || item.counterNumber) && (
+                            <View className="px-1.5 py-0.5 rounded-md bg-primary/10">
+                              <Text className="text-[10px] font-medium text-primary">
+                                {item.counterName || (item.counterNumber != null ? t('backup.counterBadge', { number: item.counterNumber }) : '')}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text className="text-[11px] text-muted-foreground mt-0.5" numberOfLines={1}>
+                          {item.deviceName ? `${item.deviceName} • ` : ''}{item.businessName} • {t('backup.recordsCount', { count: totalRows })} • {(item.backupSize / 1024).toFixed(1)} KB
+                        </Text>
+                      </View>
+
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onPress={() => confirmRestoreCloudBackup(item)}
+                        loading={isRestoringThis}
+                        className="rounded-xl h-8 px-3 border-primary/30"
+                      >
+                        <Text className="text-xs font-semibold text-primary">{t('backup.restore')}</Text>
+                      </Button>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        </Card>
+
+        {/* ── Local Export Backup ── */}
+        <Card className="p-4 rounded-3xl bg-card border border-border mb-4 shadow-sm">
           <View className="flex-row items-center gap-2 mb-2">
             <Icon as={Download} size={18} className="text-primary" />
             <Text className="font-bold text-base text-foreground">{t('backup.exportBackup')}</Text>
@@ -134,16 +313,16 @@ export default function BackupScreen() {
           <Text className="text-muted-foreground text-xs mb-4 leading-relaxed">
             {t('backup.exportDescription')}
           </Text>
-          <Button onPress={handleExport} loading={exporting} className="rounded-2xl h-12 bg-primary active:opacity-90 shadow-sm">
+          <Button onPress={handleExport} loading={exporting} className="rounded-2xl h-12 bg-muted border border-border active:opacity-90">
             <View className="flex-row items-center justify-center gap-2">
-              <Icon as={Download} size={18} className="text-primary-foreground" />
-              <Text className="text-primary-foreground font-bold">{t('backup.exportBackupFile')}</Text>
+              <Icon as={Download} size={18} className="text-foreground" />
+              <Text className="text-foreground font-bold">{t('backup.exportBackupFile')}</Text>
             </View>
           </Button>
         </Card>
 
-        {/* Restore Backup */}
-        <Card className="p-4 rounded-card bg-card border border-border mb-4 shadow-sm">
+        {/* ── Local Restore Backup ── */}
+        <Card className="p-4 rounded-3xl bg-card border border-border mb-4 shadow-sm">
           <View className="flex-row items-center gap-2 mb-2">
             <Icon as={Upload} size={18} className="text-primary" />
             <Text className="font-bold text-base text-foreground">{t('backup.restoreBackup')}</Text>

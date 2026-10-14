@@ -19,11 +19,15 @@ import { formatMoney } from '@/lib/currency';
 import { format } from 'date-fns';
 
 import { useTranslation } from '@/lib/i18n';
+import { useRoleStore } from '@/stores/roleStore';
+import { OwnerPinModal } from '@/components/shared/owner-pin-modal';
 
 import { PageHeader } from '@/components/shared/page-header';
 
 export default function SaleDetail() {
   const { t } = useTranslation();
+  const { isCashierMode, isOwnerUnlocked } = useRoleStore();
+  const isRestricted = isCashierMode && !isOwnerUnlocked;
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: sale, isLoading } = useSale(id);
   const { data: settings } = useSettings();
@@ -31,6 +35,7 @@ export default function SaleDetail() {
   const [showPrintSheet, setShowPrintSheet] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
   const [showRefundModal, setShowRefundModal] = useState(false);
+  const [pinModalVisible, setPinModalVisible] = useState(false);
   const printReceipt = usePrintSaleReceipt();
   const sharePdf = useShareSalePDF();
   const viewPdf = useViewSalePDF();
@@ -172,7 +177,13 @@ export default function SaleDetail() {
         {canRefund && (
           <Button
             variant="outline"
-            onPress={() => setShowRefundModal(true)}
+            onPress={() => {
+              if (isRestricted) {
+                setPinModalVisible(true);
+              } else {
+                setShowRefundModal(true);
+              }
+            }}
             loading={refundSale.isPending}
             className="flex-1 min-h-[60px] py-2 rounded-2xl border-destructive/20 bg-destructive/10"
           >
@@ -214,6 +225,17 @@ export default function SaleDetail() {
         cancelText={t('common.cancel')}
         onConfirm={handleRefund}
         onCancel={() => setShowRefundModal(false)}
+      />
+
+      <OwnerPinModal
+        visible={pinModalVisible}
+        onClose={() => setPinModalVisible(false)}
+        onSuccess={() => {
+          setPinModalVisible(false);
+          setShowRefundModal(true);
+        }}
+        title={t('settings.cashierMode')}
+        subtitle={t('settings.cashierModeSub')}
       />
 
       {canRecordPayment && (

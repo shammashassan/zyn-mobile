@@ -38,8 +38,14 @@ import {
   useActivateSubscription,
   useActivateWithAccount,
   useActivateWithGoogle,
+  useCompleteWorkspaceActivation,
 } from '@/hooks/useTrial';
-import { getDeviceId } from '@/services/subscription.service';
+import {
+  getDeviceId,
+  type WorkspaceOption,
+  type PendingAuthData,
+} from '@/services/subscription.service';
+import { WorkspaceSelectorModal } from '@/components/shared/workspace-selector-modal';
 import { useUpdateSettings } from '@/hooks/useSettings';
 import { SETTINGS_KEYS } from '@/repositories/settings.repo';
 import { seedDefaultExpenseCategories } from '@/repositories/expense-categories.repo';
@@ -58,10 +64,18 @@ export default function WelcomeScreen() {
   const activateSubscription = useActivateSubscription();
   const activateWithAccount = useActivateWithAccount();
   const activateWithGoogle = useActivateWithGoogle();
+  const completeWorkspaceActivation = useCompleteWorkspaceActivation();
 
   const [deviceId, setDeviceId] = useState<string>('...');
   const [modalVisible, setModalVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<'account' | 'code'>('code');
+
+  // Multi-workspace selection state
+  const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
+  const [pendingAuth, setPendingAuth] = useState<PendingAuthData | null>(null);
+  const [showWorkspaceModal, setShowWorkspaceModal] = useState(false);
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | undefined>();
 
   // Account login fields
   const [email, setEmail] = useState('');
@@ -117,6 +131,14 @@ export default function WelcomeScreen() {
     setGoogleLoading(true);
     try {
       const result = await activateWithGoogle.mutateAsync();
+      if (result.requiresWorkspaceSelection && result.workspaces && result.pendingAuth) {
+        setWorkspaces(result.workspaces);
+        setPendingAuth(result.pendingAuth);
+        setModalVisible(false);
+        setShowWorkspaceModal(true);
+        return;
+      }
+
       if (result.success) {
         await handleProvisionAndEnter(
           result.subscription?.customerName,
@@ -152,6 +174,14 @@ export default function WelcomeScreen() {
         counterNumber: selectedCounter || undefined,
       });
 
+      if (result.requiresWorkspaceSelection && result.workspaces && result.pendingAuth) {
+        setWorkspaces(result.workspaces);
+        setPendingAuth(result.pendingAuth);
+        setModalVisible(false);
+        setShowWorkspaceModal(true);
+        return;
+      }
+
       if (result.success) {
         await handleProvisionAndEnter(
           result.subscription?.customerName,
@@ -164,6 +194,32 @@ export default function WelcomeScreen() {
       setError(err instanceof Error ? err.message : t('trial.accountActivationFailed'));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleSelectWorkspace(ws: WorkspaceOption) {
+    if (!pendingAuth) return;
+    setSelectedWorkspaceId(ws.organizationId);
+    setWorkspaceLoading(true);
+    try {
+      const result = await completeWorkspaceActivation.mutateAsync({
+        pendingAuth,
+        organizationId: ws.organizationId,
+      });
+
+      if (result.success && result.subscription) {
+        setShowWorkspaceModal(false);
+        await handleProvisionAndEnter(
+          result.subscription.customerName,
+          result.subscription.customerPhone
+        );
+      } else {
+        showToast(result.error || 'Failed to connect workspace.', 'error');
+      }
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Workspace connection failed.', 'error');
+    } finally {
+      setWorkspaceLoading(false);
     }
   }
 
@@ -211,6 +267,9 @@ export default function WelcomeScreen() {
       });
 
       const backupData = JSON.parse(content);
+      if (!backupService.validateBackup(backupData)) {
+        throw new Error('Invalid backup schema');
+      }
       await backupService.restoreBackup(backupData);
 
       await queryClient.invalidateQueries();
@@ -644,11 +703,26 @@ export default function WelcomeScreen() {
       {/* Barcode / QR Scanner Modal (Direct Scan) */}
       <BarcodeScannerModal
         visible={scannerVisible}
+        mode="qr"
+        title="Scan Pairing QR Code"
         onClose={() => setScannerVisible(false)}
         onScanned={(scannedCode) => {
           setScannerVisible(false);
-          setCode(scannedCode.toUpperCase());
-          handleCodeSubmit(scannedCode);
+          handleCodeSubmit(scannedCode.trim());
+        }}
+      />
+
+      {/* Multi-Workspace Selector Sheet */}
+      <WorkspaceSelectorModal
+        visible={showWorkspaceModal}
+        workspaces={workspaces}
+        accountEmail={pendingAuth?.email || pendingAuth?.googleEmail}
+        loading={workspaceLoading}
+        selectedWorkspaceId={selectedWorkspaceId}
+        onSelectWorkspace={handleSelectWorkspace}
+        onClose={() => {
+          setShowWorkspaceModal(false);
+          setPendingAuth(null);
         }}
       />
     </Screen>

@@ -31,9 +31,13 @@ import { formatMoney } from '@/lib/currency';
 import { calculateMarginPercent } from '@/components/products/product-health';
 import { format } from 'date-fns';
 import { PageHeader } from '@/components/shared/page-header';
+import { useRoleStore } from '@/stores/roleStore';
+import { OwnerPinModal } from '@/components/shared/owner-pin-modal';
 
 export default function ProductDetail() {
   const { t } = useTranslation();
+  const { isCashierMode, isOwnerUnlocked } = useRoleStore();
+  const isRestricted = isCashierMode && !isOwnerUnlocked;
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: product } = useProduct(id);
   const { data: movements } = useStockMovements(id);
@@ -42,7 +46,18 @@ export default function ProductDetail() {
   const deactivateProduct = useDeactivateProduct();
   const [showAdjust, setShowAdjust] = useState(false);
   const [showDeactivateModal, setShowDeactivateModal] = useState(false);
+  const [pinModalVisible, setPinModalVisible] = useState(false);
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   const [movementPage, setMovementPage] = useState(1);
+
+  function runWithProtection(action: () => void) {
+    if (isRestricted) {
+      setPendingAction(() => action);
+      setPinModalVisible(true);
+    } else {
+      action();
+    }
+  }
 
   const symbol = settings?.currency_symbol ?? '₹';
   const category = categories?.find((c) => c.id === product?.categoryId);
@@ -101,7 +116,7 @@ export default function ProductDetail() {
         actionIcon={Pencil}
         actionVariant="outline"
         actionLabel={t('products.editProduct')}
-        onAction={() => router.push(`/(tabs)/products/${product.id}/edit`)}
+        onAction={() => runWithProtection(() => router.push(`/(tabs)/products/${product.id}/edit`))}
         className="px-0 pb-3"
       />
 
@@ -167,7 +182,7 @@ export default function ProductDetail() {
           {t('products.financialAndMargin')}
         </Text>
 
-        <View className="flex-row items-center justify-between mb-3 pb-2 border-b border-border">
+        <View className={!isRestricted ? "flex-row items-center justify-between mb-3 pb-2 border-b border-border" : "flex-row items-center justify-between"}>
           <View className="flex-row items-center gap-2">
             <Icon as={DollarSign} size={16} className="text-muted-foreground" />
             <Text className="text-xs font-medium text-muted-foreground">{t('products.sellingPrice')}</Text>
@@ -177,27 +192,31 @@ export default function ProductDetail() {
           </Text>
         </View>
 
-        <View className="flex-row items-center justify-between mb-3 pb-2 border-b border-border">
-          <View className="flex-row items-center gap-2">
-            <Icon as={Tag} size={16} className="text-muted-foreground" />
-            <Text className="text-xs font-medium text-muted-foreground">{t('products.costPrice')}</Text>
-          </View>
-          <Text className="text-sm font-bold text-foreground">
-            {formatMoney(product.costPrice, symbol)}
-          </Text>
-        </View>
+        {!isRestricted && (
+          <>
+            <View className="flex-row items-center justify-between mb-3 pb-2 border-b border-border">
+              <View className="flex-row items-center gap-2">
+                <Icon as={Tag} size={16} className="text-muted-foreground" />
+                <Text className="text-xs font-medium text-muted-foreground">{t('products.costPrice')}</Text>
+              </View>
+              <Text className="text-sm font-bold text-foreground">
+                {formatMoney(product.costPrice, symbol)}
+              </Text>
+            </View>
 
-        <View className="flex-row items-center justify-between">
-          <View className="flex-row items-center gap-2">
-            <Icon as={TrendingUp} size={16} className={margin >= 0 ? 'text-primary' : 'text-destructive'} />
-            <Text className="text-xs font-medium text-muted-foreground">{t('products.grossMarginLabel')}</Text>
-          </View>
-          <View className={margin >= 0 ? 'rounded-full px-2.5 py-0.5 bg-primary/10' : 'rounded-full px-2.5 py-0.5 bg-destructive/10'}>
-            <Text className={margin >= 0 ? 'text-xs font-bold text-primary' : 'text-xs font-bold text-destructive'}>
-              {margin}%
-            </Text>
-          </View>
-        </View>
+            <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center gap-2">
+                <Icon as={TrendingUp} size={16} className={margin >= 0 ? 'text-primary' : 'text-destructive'} />
+                <Text className="text-xs font-medium text-muted-foreground">{t('products.grossMarginLabel')}</Text>
+              </View>
+              <View className={margin >= 0 ? 'rounded-full px-2.5 py-0.5 bg-primary/10' : 'rounded-full px-2.5 py-0.5 bg-destructive/10'}>
+                <Text className={margin >= 0 ? 'text-xs font-bold text-primary' : 'text-xs font-bold text-destructive'}>
+                  {margin}%
+                </Text>
+              </View>
+            </View>
+          </>
+        )}
       </Card>
 
       {/* Stock Level & Adjustment Card */}
@@ -215,7 +234,7 @@ export default function ProductDetail() {
         </View>
 
         <Pressable
-          onPress={() => setShowAdjust((s) => !s)}
+          onPress={() => runWithProtection(() => setShowAdjust((s) => !s))}
           className="flex-row items-center justify-center gap-2 mt-2 py-3 rounded-2xl bg-muted active:scale-98"
         >
           <Icon as={SlidersHorizontal} size={16} className="text-primary" />
@@ -308,7 +327,7 @@ export default function ProductDetail() {
       {/* Deactivate Action */}
       <Button
         variant="outline"
-        onPress={() => setShowDeactivateModal(true)}
+        onPress={() => runWithProtection(() => setShowDeactivateModal(true))}
         loading={deactivateProduct.isPending}
         className="min-h-[48px] py-3 rounded-2xl border-destructive/30 bg-destructive/10"
       >
@@ -327,6 +346,23 @@ export default function ProductDetail() {
         cancelText={t('common.cancel')}
         onConfirm={handleDeactivate}
         onCancel={() => setShowDeactivateModal(false)}
+      />
+
+      <OwnerPinModal
+        visible={pinModalVisible}
+        onClose={() => {
+          setPinModalVisible(false);
+          setPendingAction(null);
+        }}
+        onSuccess={() => {
+          setPinModalVisible(false);
+          if (pendingAction) {
+            pendingAction();
+            setPendingAction(null);
+          }
+        }}
+        title={t('settings.cashierMode')}
+        subtitle={t('settings.cashierModeSub')}
       />
     </ScrollScreen>
   );

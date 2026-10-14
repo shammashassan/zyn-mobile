@@ -1,6 +1,5 @@
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
-import * as LocalAuthentication from 'expo-local-authentication';
 import { uuid } from '@/lib/uuid';
 
 const PIN_HASH_KEY = 'zynmobile_pin_hash';
@@ -48,19 +47,4 @@ export async function verifyPin(inputPin: string): Promise<boolean> {
   const salt = await getOrCreateSalt();
   const inputHash = await hashPin(inputPin, salt);
   return inputHash === storedHash;
-}
-
-export async function isBiometricAvailable(): Promise<boolean> {
-  const hasHardware = await LocalAuthentication.hasHardwareAsync();
-  const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-  return hasHardware && isEnrolled;
-}
-
-export async function attemptBiometric(): Promise<boolean> {
-  const result = await LocalAuthentication.authenticateAsync({
-    promptMessage: 'Unlock ZynMobile',
-    fallbackLabel: 'Use PIN',
-    cancelLabel: 'Cancel',
-  });
-  return result.success;
 }

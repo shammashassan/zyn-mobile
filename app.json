@@ -13,7 +13,6 @@
       "infoPlist": {
         "NSCameraUsageDescription": "ZynMobile uses the camera to scan barcodes and capture product photos.",
         "NSPhotoLibraryUsageDescription": "ZynMobile uses your photo library to select product images and business logos.",
-        "NSFaceIDUsageDescription": "ZynMobile uses Face ID to unlock the app quickly and securely.",
         "NSBluetoothAlwaysUsageDescription": "ZynMobile uses Bluetooth to connect to your thermal receipt printer.",
         "NSBluetoothPeripheralUsageDescription": "ZynMobile uses Bluetooth to discover and connect to your thermal receipt printer."
       }
@@ -37,8 +36,6 @@
         "android.permission.BLUETOOTH_CONNECT",
         "android.permission.BLUETOOTH_SCAN",
         "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT",
         "android.permission.RECORD_AUDIO"
       ]
     },
@@ -51,12 +48,6 @@
       "expo-router",
       "expo-sqlite",
       "expo-secure-store",
-      [
-        "expo-local-authentication",
-        {
-          "faceIDPermission": "ZynMobile uses Face ID to unlock the app quickly and securely."
-        }
-      ],
       [
         "expo-image-picker",
         {

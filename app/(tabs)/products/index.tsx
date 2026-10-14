@@ -25,6 +25,8 @@ import { useProducts } from '@/hooks/useProducts';
 import { useCategories } from '@/hooks/useCategories';
 import { useSettings } from '@/hooks/useSettings';
 import { useTranslation } from '@/lib/i18n';
+import { useRoleStore } from '@/stores/roleStore';
+import { OwnerPinModal } from '@/components/shared/owner-pin-modal';
 
 export default function ProductsIndex() {
   const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'low' | 'out'>('all');
@@ -32,6 +34,9 @@ export default function ProductsIndex() {
   const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const { t } = useTranslation();
+  const { isCashierMode, isOwnerUnlocked } = useRoleStore();
+  const isRestricted = isCashierMode && !isOwnerUnlocked;
+  const [pinModalVisible, setPinModalVisible] = useState(false);
 
   const queryClient = useQueryClient();
   const { data: allProducts } = useProducts({ stockFilter: 'all' });
@@ -64,7 +69,13 @@ export default function ProductsIndex() {
         title={t('products.title')}
         subtitle={t('products.subtitle', { count: health.totalProducts })}
         actionIcon={Plus}
-        onAction={() => router.push('/(tabs)/products/new')}
+        onAction={() => {
+          if (isRestricted) {
+            setPinModalVisible(true);
+          } else {
+            router.push('/(tabs)/products/new');
+          }
+        }}
         actionLabel={t('products.addProduct')}
       />
 
@@ -186,6 +197,17 @@ export default function ProductsIndex() {
             />
           </View>
         )}
+      />
+
+      <OwnerPinModal
+        visible={pinModalVisible}
+        onClose={() => setPinModalVisible(false)}
+        onSuccess={() => {
+          setPinModalVisible(false);
+          router.push('/(tabs)/products/new');
+        }}
+        title={t('settings.enterOwnerPin')}
+        subtitle={t('settings.cashierModeSub')}
       />
     </Screen>
   );

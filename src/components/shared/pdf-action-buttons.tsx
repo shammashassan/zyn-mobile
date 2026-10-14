@@ -37,7 +37,7 @@ export function PdfActionButtons({ onGenerate, shareDialogTitle }: PdfActionButt
       >
         <View className="flex-row items-center justify-center gap-2">
           <Icon as={Eye} size={16} className="text-muted-foreground" />
-          <Text className="text-sm font-bold text-foreground">{t('common.view') || 'View'}</Text>
+          <Text className="text-sm font-bold text-foreground">{t('common.view')}</Text>
         </View>
       </Button>
 
@@ -58,7 +58,7 @@ export function PdfActionButtons({ onGenerate, shareDialogTitle }: PdfActionButt
       >
         <View className="flex-row items-center justify-center gap-2">
           <Icon as={Share2} size={16} className="text-white" />
-          <Text className="text-sm font-bold text-white">{t('common.share') || 'Share'}</Text>
+          <Text className="text-sm font-bold text-white">{t('common.share')}</Text>
         </View>
       </Button>
     </View>

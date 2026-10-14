@@ -23,7 +23,7 @@ export function ProductGridCard({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`View ${product.name}`}
+      accessibilityLabel={product.name}
       className="w-full rounded-3xl border border-border bg-card overflow-hidden shadow-sm active:scale-98"
     >
       <View className="h-32 items-center justify-center bg-muted relative">

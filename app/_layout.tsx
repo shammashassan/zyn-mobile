@@ -15,20 +15,20 @@ import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import migrations from '@/db/migrations/migrations';
 import { db } from '@/db/client';
 import { queryClient } from '@/lib/query-client';
-import { useAppLockStore } from '@/stores/appLockStore';
-import { useRoleStore } from '@/stores/roleStore';
-import { hasPinSet } from '@/services/auth.service';
 import { ToastHost } from '@/components/shared/toast-host';
 import { registerLowStockBackgroundTask } from '@/lib/backgroundTasks';
 import { PortalHost } from '@rn-primitives/portal';
-import { useTranslation } from '@/lib/i18n';
-import { useTrialStatus } from '@/hooks/useTrial';
+import { useTranslation, t } from '@/lib/i18n';
+import { useTrialStatus, TRIAL_QUERY_KEY } from '@/hooks/useTrial';
 import { syncTrialNotifications } from '@/lib/notifications';
+import { useUiStore } from '@/stores/uiStore';
+import { isDeviceRegistered, verifyDeviceWithServer } from '@/services/subscription.service';
 import '@/stores/themeStore';
 
 LogBox.ignoreLogs([
   '`new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method',
   '`new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method',
+  "Can't perform a React state update on a component that hasn't mounted yet",
 ]);
 
 try {
@@ -74,69 +74,78 @@ function MigrationGate({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Watches app foreground/background transitions and redirects to /lock when
- * the configured grace period has elapsed (PRD §6 Lock Flow). Runs above
- * the Stack so it applies regardless of which screen is on top.
+ * Monitors app startup and foreground resume transitions to re-verify hardware device authorization
+ * with the cloud dashboard. Automatically unlinks disconnected devices and informs the user.
  */
-function AppLockGate() {
-  const enabled = useAppLockStore((s) => s.enabled);
-  const lock = useAppLockStore((s) => s.lock);
-  const isLocked = useAppLockStore((s) => s.isLocked);
-  const onAppBackgrounded = useAppLockStore((s) => s.onAppBackgrounded);
-  const checkShouldLock = useAppLockStore((s) => s.checkShouldLock);
-  const isCashierMode = useRoleStore((s) => s.isCashierMode);
-  const rootNavigationState = useRootNavigationState();
+function DeviceLifecycleGate() {
+  const lastCheckRef = React.useRef<number>(0);
 
-  useEffect(() => {
-    let appState = AppState.currentState;
-    const subscription = AppState.addEventListener('change', async (next: AppStateStatus) => {
-      const wasActive = appState === 'active';
-      const wasBackground = appState === 'background';
-      const isActive = next === 'active';
-      const isBackground = next === 'background';
+  const checkDeviceAuthorization = useCallback(async () => {
+    const now = Date.now();
+    // Throttle checks to once every 5 seconds
+    if (now - lastCheckRef.current < 5000) return;
+    lastCheckRef.current = now;
 
-      // Only record the backgrounded timestamp on a REAL background transition
-      // (not on 'inactive', which fires for permission dialogs, Bluetooth modals,
-      //  notification shade pulls, etc. — the app is still fully in foreground).
-      if (wasActive && isBackground) {
-        onAppBackgrounded();
-      }
+    try {
+      const isRegistered = await isDeviceRegistered();
+      if (!isRegistered) return;
 
-      // Only trigger the lock check when coming back from a TRUE background.
-      // In Cashier Mode, keep the terminal open so cashiers can bill customers seamlessly.
-      if (wasBackground && isActive) {
-        if (enabled && !isCashierMode) {
-          const pinSet = await hasPinSet();
-          if (pinSet && checkShouldLock()) {
-            lock();
-          }
+      const result = await verifyDeviceWithServer();
+      if (!result.isAuthorized) {
+        queryClient.invalidateQueries({ queryKey: TRIAL_QUERY_KEY });
+
+        if (result.status === 'UNREGISTERED' || result.status === 'REVOKED') {
+          useUiStore.getState().showToast(t('trial.deviceDisconnectedToast'), 'error');
+          router.replace('/device-unlinked');
+        } else if (result.status === 'BLOCKED') {
+          useUiStore.getState().showToast(t('trial.deviceBlockedToast'), 'error');
+          router.replace('/device-blocked');
+        } else if (result.status === 'SUSPENDED') {
+          useUiStore.getState().showToast(t('trial.subscriptionSuspendedToast'), 'error');
+          router.replace('/subscription-lapsed');
         }
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['settings'] });
       }
-
-      appState = next;
-    });
-    return () => subscription.remove();
-  }, [enabled, lock, onAppBackgrounded, checkShouldLock, isCashierMode]);
+    } catch {
+      // Offline fallback: silent failure
+    }
+  }, []);
 
   useEffect(() => {
-    if (isLocked && rootNavigationState?.key) {
-      router.replace('/lock');
-    }
-  }, [isLocked, rootNavigationState?.key]);
+    // Initial check on app cold start
+    checkDeviceAuthorization();
+
+    // Check on foreground resume
+    let appState = AppState.currentState;
+    const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      const wasBackground = appState === 'background';
+      const isActive = nextState === 'active';
+      if (wasBackground && isActive) {
+        checkDeviceAuthorization();
+      }
+      appState = nextState;
+    });
+
+    return () => subscription.remove();
+  }, [checkDeviceAuthorization]);
 
   return null;
 }
 
 /**
- * Monitors trial status and redirects to /trial-expired when the trial lapses.
- * Enforces lock across all routes and tabs unless activated or on trial-expired screen.
+ * Monitors trial and cloud subscription status and redirects to dedicated screens:
+ * - /device-blocked for blocked hardware
+ * - /device-unlinked for terminals unlinked by admin
+ * - /subscription-lapsed for expired subscription past 3-day grace period
+ * - /trial-expired for 10-day local offline evaluation trial
+ * Enforces lock across all routes and tabs unless activated or on an allowed licensing screen.
  * Does NOT redirect while the biometric/PIN lock screen is active.
  */
-function TrialGate() {
+function LicensingGate() {
   const { data: trial } = useTrialStatus();
   const rootNavigationState = useRootNavigationState();
   const segments = useSegments();
-  const isLocked = useAppLockStore((s) => s.isLocked);
 
   useEffect(() => {
     if (trial) {
@@ -147,18 +156,51 @@ function TrialGate() {
   useEffect(() => {
     if (!rootNavigationState?.key || !trial) return;
 
-    // Don't redirect while the app lock / biometric screen is showing
-    if (isLocked) return;
-
     const currentRoute = segments[0] as string | undefined;
 
-    // Allow onboarding screen and trial-expired screen
-    if (currentRoute === 'trial-expired' || currentRoute === 'onboarding') return;
+    // Allow onboarding screen and dedicated licensing screens
+    const allowedScreens = [
+      'onboarding',
+      'trial-expired',
+      'device-unlinked',
+      'subscription-lapsed',
+      'device-blocked',
+    ];
+    if (currentRoute && allowedScreens.includes(currentRoute)) return;
 
-    if (trial.isExpired && !trial.isActivated) {
-      router.replace('/trial-expired');
+    // 1. Hardware Blocked
+    if (trial.isBlocked) {
+      router.replace('/device-blocked');
+      return;
     }
-  }, [trial, rootNavigationState?.key, segments, isLocked]);
+
+    // 2. Hardware Unlinked / Revoked
+    if (trial.isRevoked || trial.status === 'UNREGISTERED') {
+      router.replace('/device-unlinked');
+      return;
+    }
+
+    // 3. Subscription Expired past Grace Period or Suspended
+    if (trial.isSubscription) {
+      const isLapsed =
+        trial.isSuspended ||
+        trial.isPastGracePeriod ||
+        (trial.isExpired && !trial.isInGracePeriod);
+
+      if (isLapsed) {
+        router.replace('/subscription-lapsed');
+        return;
+      }
+      // Note: If trial.isInGracePeriod is true, trial.isActivated is true, so cashier continues billing!
+      return;
+    }
+
+    // 4. 10-Day Local Trial Expired
+    if (!trial.isSubscription && trial.isTrialExpired) {
+      router.replace('/trial-expired');
+      return;
+    }
+  }, [trial, rootNavigationState?.key, segments]);
 
   return null;
 }
@@ -204,8 +246,8 @@ export default function RootLayout() {
           <QueryClientProvider client={queryClient}>
             <ThemeProvider value={navTheme}>
               <StatusBar style={isDark ? 'light' : 'dark'} />
-              <AppLockGate />
-              <TrialGate />
+              <DeviceLifecycleGate />
+              <LicensingGate />
               <ToastHost />
               <Stack
                 screenOptions={{
@@ -215,10 +257,12 @@ export default function RootLayout() {
               >
                 <Stack.Screen name="index" />
                 <Stack.Screen name="onboarding" />
-                <Stack.Screen name="lock" options={{ gestureEnabled: false, animation: 'fade' }} />
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="settings" options={{ headerShown: false, presentation: 'card' }} />
                 <Stack.Screen name="trial-expired" options={{ gestureEnabled: false, animation: 'fade' }} />
+                <Stack.Screen name="device-unlinked" options={{ gestureEnabled: false, animation: 'fade' }} />
+                <Stack.Screen name="subscription-lapsed" options={{ gestureEnabled: false, animation: 'fade' }} />
+                <Stack.Screen name="device-blocked" options={{ gestureEnabled: false, animation: 'fade' }} />
               </Stack>
               <PortalHost />
             </ThemeProvider>

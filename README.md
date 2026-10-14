@@ -1,5 +1,9 @@
 # ZynMobile — Phase 1 + Phase 2 + Phase 3 + Phase 4
 
+<p align="center">
+  <img src="./assets/zyn_mobile_erp_mockup.webp" alt="ZynMobile ERP Offline Interface" width="680" />
+</p>
+
 A standalone, offline-first mobile ERP for a single retail shop owner. Built from
 `ZynMobile-ERP-PRD-v2.0.md`. This README documents what's delivered so far,
 exactly what was installed, and every place the AI Coding Agent had to make

@@ -276,11 +276,9 @@ export default function NewPurchase() {
 
   const validationButtonText = validation.valid
     ? t('purchases.saveAndReceiveStock')
-    : validation.reason === 'Select a supplier'
+    : !supplierId
       ? t('purchases.selectSupplierError')
-      : validation.reason === 'Add at least one product'
-        ? t('purchases.addProductError')
-        : validation.reason;
+      : t('purchases.addProductError');
 
   return (
     <Screen>
@@ -323,7 +321,7 @@ export default function NewPurchase() {
                   <Pressable
                     onPress={() => setSupplierId(null)}
                     className="h-8 w-8 rounded-full bg-muted items-center justify-center active:opacity-80 ml-2"
-                    accessibilityLabel="Remove or change supplier"
+                    accessibilityLabel={t('common.remove')}
                   >
                     <Icon as={X} size={16} className="text-muted-foreground" />
                   </Pressable>

@@ -252,7 +252,7 @@ export function ExpenseForm({
                   <Pressable
                     onPress={() => set('supplierId', null)}
                     className="h-8 w-8 rounded-full bg-background border border-border items-center justify-center active:opacity-80 ml-2"
-                    accessibilityLabel="Remove linked vendor"
+                    accessibilityLabel={t('common.remove')}
                   >
                     <Icon as={X} size={16} className="text-muted-foreground" />
                   </Pressable>
