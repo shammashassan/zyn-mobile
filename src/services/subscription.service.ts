@@ -396,6 +396,7 @@ export async function activateSubscription(
         deviceName: Platform.OS === 'android' ? 'ZynMobile Android' : 'ZynMobile iOS',
         platform: Platform.OS === 'android' ? 'android' : 'ios',
         appVersion: 'v1.0.0',
+        productId: 'zyn_mobile',
       }),
       signal: controller.signal,
     });
@@ -483,6 +484,7 @@ export async function activateWithAccount(params: {
         appVersion: 'v1.0.0',
         counterNumber,
         organizationId,
+        productId: 'zyn_mobile',
       }),
       signal: controller.signal,
     });
@@ -619,6 +621,7 @@ export async function activateWithGoogle(params?: {
         appVersion: 'v1.0.0',
         counterNumber,
         organizationId,
+        productId: 'zyn_mobile',
       }),
       signal: controller.signal,
     });
@@ -764,6 +767,7 @@ export async function syncSubscription(
       body: JSON.stringify({
         deviceId,
         code: isSpecialCode ? undefined : subData.activationCode,
+        productId: 'zyn_mobile',
       }),
       signal: controller.signal,
     });
@@ -1164,7 +1168,7 @@ export async function verifyDeviceWithServer(): Promise<{
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({ deviceId }),
+        body: JSON.stringify({ deviceId, productId: 'zyn_mobile' }),
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
